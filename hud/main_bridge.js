@@ -11,6 +11,7 @@
     const path = require('path');
     const http = require('http');
     const https = require('https');
+    const { spawn } = require('child_process');
 
     const PLUGIN_DIR = path.join(os.homedir(), '.gemini', 'config', 'plugins', 'gemini-neko-cockpit');
     const PREFS_PATH = path.join(PLUGIN_DIR, 'hud_prefs.json');
@@ -490,7 +491,7 @@
               return {
                 bucketId: b.bucketId || '',
                 windowKind: b.window || 'other',
-                windowLabel: b.window === '5h' ? '5-hour' : (b.window === 'weekly' ? 'Weekly' : (b.displayName || 'Quota')),
+                windowLabel: b.window === '5h' ? '5 小时' : (b.window === 'weekly' ? '每周' : (b.displayName || '额度')),
                 remainingPct: Math.round(rem * 1000) / 10,
                 usedPct: Math.round((1 - rem) * 1000) / 10,
                 resetMs,
@@ -500,7 +501,7 @@
             });
             return {
               key: (g.displayName || '').toLowerCase().includes('claude') ? 'claude' : ((g.displayName || '').toLowerCase().includes('argon') ? 'argon' : 'gemini'),
-              label: g.displayName || 'Quota',
+              label: g.displayName || '额度',
               description: g.description || '',
               buckets
             };
@@ -605,7 +606,7 @@
           compactions: parsed.compactions,
           pollution: {
             id: parsed.compactions >= 10 ? 'polluted' : (parsed.compactions >= 6 ? 'heavy' : (parsed.compactions >= 3 ? 'warm' : 'fresh')),
-            label: parsed.compactions >= 10 ? 'Polluted' : (parsed.compactions >= 6 ? 'Heavy' : (parsed.compactions >= 3 ? 'Warm' : 'Fresh'))
+            label: parsed.compactions >= 10 ? '已污染' : (parsed.compactions >= 6 ? '较重' : (parsed.compactions >= 3 ? '微热' : '新鲜'))
           },
           tokenBreakdown: gm.tokenBreakdown || null
         };
@@ -872,6 +873,78 @@
         }
       }
       return [];
+    });
+
+    let lastRestartAttemptAt = 0;
+    // 轻量 3s 防连点；真正并发/重入防线由 restart-antigravity.ps1 的 Global\Antigravity-Restart 互斥锁兜底
+    const RESTART_COOLDOWN_MS = 3000;
+    const RESTART_PS_SCRIPT = 'D:\\RJ\\ai\\总工作区\\工作区\\工具系统\\通用工具\\17_Agent脚本\\Gemini\\restart-antigravity.ps1';
+
+    ipcMain.handle('neko:restart-app', async () => {
+      if (process.platform !== 'win32') {
+        return { ok: false, error: '当前仅支持 Windows 客户端重启' };
+      }
+      const now = Date.now();
+      const elapsed = now - lastRestartAttemptAt;
+      if (lastRestartAttemptAt > 0 && elapsed < RESTART_COOLDOWN_MS) {
+        const remainSec = Math.ceil((RESTART_COOLDOWN_MS - elapsed) / 1000);
+        return { ok: false, error: `操作过于频繁，请 ${remainSec}s 后再试` };
+      }
+      if (!fs.existsSync(RESTART_PS_SCRIPT)) {
+        return { ok: false, error: '未找到重启脚本 restart-antigravity.ps1' };
+      }
+
+      lastRestartAttemptAt = now;
+      const tempDir = process.env.TEMP || process.env.TMP || os.tmpdir();
+      const logPath = path.join(tempDir, 'antigravity-restart.log');
+      let hadLog = false;
+      let prevMtimeMs = 0;
+      try {
+        if (fs.existsSync(logPath)) {
+          hadLog = true;
+          prevMtimeMs = fs.statSync(logPath).mtimeMs || 0;
+        }
+      } catch {}
+
+      try {
+        const child = spawn(
+          'cmd.exe',
+          [
+            '/c',
+            'start',
+            '',
+            '/min',
+            'powershell.exe',
+            '-NoProfile',
+            '-ExecutionPolicy',
+            'Bypass',
+            '-File',
+            RESTART_PS_SCRIPT,
+            '-DelaySeconds',
+            '1'
+          ],
+          { detached: true, stdio: 'ignore', windowsHide: true }
+        );
+        child.unref();
+      } catch (err) {
+        lastRestartAttemptAt = 0;
+        return { ok: false, error: `拉起重启进程失败: ${err && err.message ? err.message : String(err)}` };
+      }
+
+      const deadline = Date.now() + 4500;
+      while (Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 200));
+        try {
+          if (fs.existsSync(logPath)) {
+            const curMtimeMs = fs.statSync(logPath).mtimeMs || 0;
+            if (!hadLog || curMtimeMs > prevMtimeMs || curMtimeMs >= now - 100) {
+              return { ok: true };
+            }
+          }
+        } catch {}
+      }
+
+      return { ok: false, error: '未检测到重启日志更新（PowerShell 可能未成功启动）' };
     });
   } catch (err) {
     try { console.error('[Gemini-Neko-HUD] main bridge error:', err); } catch {}
