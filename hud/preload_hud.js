@@ -726,8 +726,7 @@
   position: fixed;
   inset: 0;
   z-index: 2147483100;
-  background: rgba(9, 11, 20, 0.62);
-  backdrop-filter: blur(6px);
+  background: rgba(9, 11, 20, 0.72);
   display: none;
   align-items: center;
   justify-content: center;
@@ -887,7 +886,8 @@
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
     }
 
     function pctColor(pct, invertForRemaining = false, surface = 'dark') {
