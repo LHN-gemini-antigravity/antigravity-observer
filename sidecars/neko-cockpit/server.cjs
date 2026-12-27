@@ -696,6 +696,27 @@ function classifyToolCategory(toolName) {
   return 'subagents_mcp';
 }
 
+function forEachLineStream(filePath, onLine) {
+  const fd = fs.openSync(filePath, 'r');
+  const buf = Buffer.allocUnsafe(65536);
+  let carry = Buffer.alloc(0), n;
+  try {
+    while ((n = fs.readSync(fd, buf, 0, buf.length, null)) > 0) {
+      const chunk = buf.subarray(0, n);
+      const data = carry.length ? Buffer.concat([carry, chunk]) : chunk;
+      let start = 0, idx;
+      while ((idx = data.indexOf(0x0a, start)) !== -1) {
+        onLine(data.subarray(start, idx).toString('utf8'));
+        start = idx + 1;
+      }
+      carry = Buffer.from(data.subarray(start));
+    }
+    if (carry.length) onLine(carry.toString('utf8'));
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
 function buildContextBreakdownForTranscript(convId, transcriptPath, entry, observedCeiling) {
   const categoriesMap = {
     file_reads_search: { id: 'file_reads_search', label: '文件读取与搜索', count: 0, bytes: 0, estTokens: 0 },
@@ -709,14 +730,12 @@ function buildContextBreakdownForTranscript(convId, transcriptPath, entry, obser
 
   if (transcriptPath && isFile(transcriptPath)) {
     try {
-      const rawText = fs.readFileSync(transcriptPath, 'utf-8');
-      const lines = rawText.split('\n');
-      for (let i = 0; i < lines.length; i++) {
-        const line = lines[i].trim();
-        if (!line || line.length < 2) continue;
+      forEachLineStream(transcriptPath, (rawLine) => {
+        const line = rawLine.trim();
+        if (!line || line.length < 2) return;
         try {
           const obj = JSON.parse(line);
-          if (!obj || typeof obj !== 'object') continue;
+          if (!obj || typeof obj !== 'object') return;
           if (typeof obj.step_index === 'number') {
             const prev = stepsByIdx.get(obj.step_index);
             if (prev) {
@@ -746,7 +765,7 @@ function buildContextBreakdownForTranscript(convId, transcriptPath, entry, obser
             unindexedSteps.push(obj);
           }
         } catch {}
-      }
+      });
     } catch {}
   }
 

@@ -412,8 +412,26 @@
         const tp = path.join(BRAIN_DIR, convId, '.system_generated', 'logs', 'transcript.jsonl');
         if (!fs.existsSync(tp)) return out;
         const st = fs.statSync(tp);
-        const raw = fs.readFileSync(tp, 'utf8');
-        const lines = raw.split('\n');
+        const lines = (function* () {
+          const fd = fs.openSync(tp, 'r');
+          const buf = Buffer.allocUnsafe(65536);
+          let carry = Buffer.alloc(0), n;
+          try {
+            while ((n = fs.readSync(fd, buf, 0, buf.length, null)) > 0) {
+              const chunk = buf.subarray(0, n);
+              const data = carry.length ? Buffer.concat([carry, chunk]) : chunk;
+              let start = 0, idx;
+              while ((idx = data.indexOf(0x0a, start)) !== -1) {
+                yield data.subarray(start, idx).toString('utf8');
+                start = idx + 1;
+              }
+              carry = Buffer.from(data.subarray(start));
+            }
+            if (carry.length) yield carry.toString('utf8');
+          } finally {
+            fs.closeSync(fd);
+          }
+        })();
         let lastStepType = '';
         let lastStepStatus = '';
         let lastHasTools = false;
