@@ -1,0 +1,6 @@
+# Thin root pointer so plain `ast-grep test` / `ast-grep scan` work from the
+# project root. Canonical configuration lives in ast-grep/sgconfig.yml.
+ruleDirs:
+  - ast-grep/rules
+testConfigs:
+  - testDir: ast-grep/rule-tests

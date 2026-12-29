@@ -1,0 +1,26 @@
+id: no-retired-hud-apis
+snapshots:
+  "document.write(html);\n":
+    labels:
+    - source: document.write(html)
+      style: primary
+      start: 0
+      end: 20
+  "eval(code);\n":
+    labels:
+    - source: eval(code)
+      style: primary
+      start: 0
+      end: 10
+  "new Function(\"a\", code);\n":
+    labels:
+    - source: new Function("a", code)
+      style: primary
+      start: 0
+      end: 23
+  "renderCardPanel(data);\n":
+    labels:
+    - source: renderCardPanel
+      style: primary
+      start: 0
+      end: 15

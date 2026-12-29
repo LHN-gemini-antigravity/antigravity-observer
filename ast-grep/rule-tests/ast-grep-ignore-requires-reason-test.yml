@@ -1,0 +1,39 @@
+id: ast-grep-ignore-requires-reason
+valid:
+  - |
+    id: sample-rule
+    language: JavaScript
+    severity: error
+    message: "ignore with reason #ref"
+    ignores:
+      # Reason: 冻结存量合法例外
+      - hud/preload_hud.js
+    rule:
+      pattern: foo
+  - |
+    id: sample-rule
+    language: JavaScript
+    severity: error
+    message: "no ignores #ref"
+    rule:
+      pattern: foo
+invalid:
+  - |
+    id: sample-rule
+    language: JavaScript
+    severity: error
+    message: "ignore without reason #ref"
+    ignores:
+      - hud/preload_hud.js
+    rule:
+      pattern: foo
+  - |
+    id: sample-rule
+    language: JavaScript
+    severity: error
+    message: "ignore with wrong comment #ref"
+    ignores:
+      # legacy
+      - hud/preload_hud.js
+    rule:
+      pattern: foo

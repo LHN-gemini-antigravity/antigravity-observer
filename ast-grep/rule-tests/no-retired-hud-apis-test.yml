@@ -1,0 +1,16 @@
+id: no-retired-hud-apis
+valid:
+  - |
+    const html = esc(userInput);
+    panel.textContent = html;
+  - |
+    const label = "renderCardPanel is retired";
+invalid:
+  - |
+    renderCardPanel(data);
+  - |
+    eval(code);
+  - |
+    new Function("a", code);
+  - |
+    document.write(html);

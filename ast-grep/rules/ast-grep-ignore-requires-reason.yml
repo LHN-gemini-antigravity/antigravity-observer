@@ -1,0 +1,16 @@
+id: ast-grep-ignore-requires-reason
+language: Yaml
+severity: error
+message: "带 ignores 的 ast-grep 规则文件必须包含 # Reason: 注释，逐条说明冻结存量合法例外的原因，避免基线静默扩大。#ast_grep_meta"
+files:
+  - "ast-grep/rules/**/*.yml"
+rule:
+  kind: document
+  has:
+    stopBy: end
+    pattern: "ignores: $IGNORES"
+  not:
+    has:
+      stopBy: end
+      kind: comment
+      regex: '#\s*Reason:'

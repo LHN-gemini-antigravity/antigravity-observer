@@ -1,0 +1,14 @@
+id: ast-grep-rule-message-requires-ref
+snapshots:
+  "id: sample-rule\nlanguage: JavaScript\nseverity: error\nmessage: \"fixes commit 1234567\"\nrule:\n  pattern: foo\n":
+    labels:
+    - source: "message: \"fixes commit 1234567\""
+      style: primary
+      start: 53
+      end: 84
+  "id: sample-rule\nlanguage: JavaScript\nseverity: error\nmessage: \"禁止危险 API 但没有引用\"\nrule:\n  pattern: foo\n":
+    labels:
+    - source: "message: \"禁止危险 API 但没有引用\""
+      style: primary
+      start: 53
+      end: 96

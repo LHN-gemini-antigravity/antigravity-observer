@@ -1,0 +1,17 @@
+id: no-sync-read-transcript
+language: JavaScript
+severity: error
+message: "禁止在 hud/main_bridge.js 与 sidecars/neko-cockpit/server.cjs 中对 transcript.jsonl 使用 readFileSync 全量同步读取：必须沿用 64 KiB 分块流式读取（openSync/readSync 或流式解析）基线，避免大 transcript 阻塞事件循环与内存峰值。#e648de7"
+files:
+  - "hud/main_bridge.js"
+  - "sidecars/neko-cockpit/server.cjs"
+rule:
+  any:
+    - pattern: $FS.readFileSync($$$ARGS)
+      has:
+        stopBy: end
+        regex: '(?i)(transcript|\btrPath\b|\btr_path\b|\btp\b)'
+    - pattern: readFileSync($$$ARGS)
+      has:
+        stopBy: end
+        regex: '(?i)(transcript|\btrPath\b|\btr_path\b|\btp\b)'

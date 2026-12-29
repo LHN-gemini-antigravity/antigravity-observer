@@ -1,0 +1,46 @@
+id: no-sync-read-transcript
+snapshots:
+  "const raw = fs.readFileSync(path.join(brainDir, convId, \".system_generated\", \"logs\", \"transcript.jsonl\"), \"utf8\");\n":
+    labels:
+    - source: >-
+        fs.readFileSync(path.join(brainDir, convId, ".system_generated", "logs",
+        "transcript.jsonl"), "utf8")
+      style: primary
+      start: 12
+      end: 113
+    - source: >-
+        (path.join(brainDir, convId, ".system_generated", "logs", "transcript.jsonl"),
+        "utf8")
+      style: secondary
+      start: 27
+      end: 113
+  "const raw = fs.readFileSync(tp, \"utf8\");\n":
+    labels:
+    - source: fs.readFileSync(tp, "utf8")
+      style: primary
+      start: 12
+      end: 39
+    - source: (tp, "utf8")
+      style: secondary
+      start: 27
+      end: 39
+  "const raw = fs.readFileSync(transcriptPath, \"utf8\");\n":
+    labels:
+    - source: fs.readFileSync(transcriptPath, "utf8")
+      style: primary
+      start: 12
+      end: 51
+    - source: (transcriptPath, "utf8")
+      style: secondary
+      start: 27
+      end: 51
+  "const { readFileSync } = require(\"fs\");\nconst raw = readFileSync(transcriptPath, \"utf8\");\n":
+    labels:
+    - source: readFileSync(transcriptPath, "utf8")
+      style: primary
+      start: 52
+      end: 88
+    - source: (transcriptPath, "utf8")
+      style: secondary
+      start: 64
+      end: 88

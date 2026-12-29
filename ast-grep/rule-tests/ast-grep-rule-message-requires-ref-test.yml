@@ -1,0 +1,31 @@
+id: ast-grep-rule-message-requires-ref
+valid:
+  - |
+    id: sample-rule
+    language: JavaScript
+    severity: error
+    message: "禁止危险 API #hud_contract"
+    rule:
+      pattern: foo
+  - |
+    id: sample-rule
+    language: JavaScript
+    severity: error
+    message: "流式解析基线 #e648de7"
+    rule:
+      pattern: bar
+invalid:
+  - |
+    id: sample-rule
+    language: JavaScript
+    severity: error
+    message: "禁止危险 API 但没有引用"
+    rule:
+      pattern: foo
+  - |
+    id: sample-rule
+    language: JavaScript
+    severity: error
+    message: "fixes commit 1234567"
+    rule:
+      pattern: foo

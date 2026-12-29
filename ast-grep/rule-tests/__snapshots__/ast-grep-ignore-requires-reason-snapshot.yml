@@ -1,0 +1,44 @@
+id: ast-grep-ignore-requires-reason
+snapshots:
+  "id: sample-rule\nlanguage: JavaScript\nseverity: error\nmessage: \"ignore with wrong comment #ref\"\nignores:\n  # legacy\n  - hud/preload_hud.js\nrule:\n  pattern: foo\n":
+    labels:
+    - source: |
+        id: sample-rule
+        language: JavaScript
+        severity: error
+        message: "ignore with wrong comment #ref"
+        ignores:
+          # legacy
+          - hud/preload_hud.js
+        rule:
+          pattern: foo
+      style: primary
+      start: 0
+      end: 159
+    - source: |-
+        ignores:
+          # legacy
+          - hud/preload_hud.js
+      style: secondary
+      start: 95
+      end: 137
+  "id: sample-rule\nlanguage: JavaScript\nseverity: error\nmessage: \"ignore without reason #ref\"\nignores:\n  - hud/preload_hud.js\nrule:\n  pattern: foo\n":
+    labels:
+    - source: |
+        id: sample-rule
+        language: JavaScript
+        severity: error
+        message: "ignore without reason #ref"
+        ignores:
+          - hud/preload_hud.js
+        rule:
+          pattern: foo
+      style: primary
+      start: 0
+      end: 144
+    - source: |-
+        ignores:
+          - hud/preload_hud.js
+      style: secondary
+      start: 91
+      end: 122

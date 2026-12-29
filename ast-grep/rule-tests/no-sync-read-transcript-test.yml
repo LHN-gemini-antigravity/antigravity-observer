@@ -1,0 +1,23 @@
+id: no-sync-read-transcript
+valid:
+  - |
+    const fd = fs.openSync(transcriptPath, "r");
+    const buf = Buffer.allocUnsafe(65536);
+    fs.readSync(fd, buf, 0, buf.length, null);
+    fs.closeSync(fd);
+  - |
+    const prefs = JSON.parse(fs.readFileSync(prefsPath, "utf8"));
+  - |
+    const raw = fs.readFileSync(metaPath, "utf8");
+  - |
+    const ptr = JSON.parse(fs.readFileSync(ptrPath, "utf-8"));
+invalid:
+  - |
+    const raw = fs.readFileSync(transcriptPath, "utf8");
+  - |
+    const raw = fs.readFileSync(path.join(brainDir, convId, ".system_generated", "logs", "transcript.jsonl"), "utf8");
+  - |
+    const raw = fs.readFileSync(tp, "utf8");
+  - |
+    const { readFileSync } = require("fs");
+    const raw = readFileSync(transcriptPath, "utf8");

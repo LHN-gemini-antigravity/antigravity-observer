@@ -1,0 +1,26 @@
+id: no-forbidden-hud-patterns
+valid:
+  - |
+    const html = esc(userInput);
+    panel.textContent = html;
+  - |
+    const label = "renderCardPanel is retired";
+  - |
+    const safe = { innerHTML: "object property only, not a member access" };
+  - |
+    document.createElement("div");
+invalid:
+  - |
+    renderCardPanel(data);
+  - |
+    eval(code);
+  - |
+    new Function("a", code);
+  - |
+    document.write(html);
+  - |
+    panel.innerHTML = html;
+  - |
+    panel.outerHTML = html;
+  - |
+    panel.insertAdjacentHTML("beforeend", html);

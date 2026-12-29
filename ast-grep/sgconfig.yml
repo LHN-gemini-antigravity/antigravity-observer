@@ -1,0 +1,8 @@
+# Canonical ast-grep configuration for antigravity-observer.
+# Run from the project root:
+#   ast-grep test -c ast-grep/sgconfig.yml
+#   ast-grep scan -c ast-grep/sgconfig.yml
+ruleDirs:
+  - rules
+testConfigs:
+  - testDir: rule-tests

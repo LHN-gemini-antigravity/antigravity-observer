@@ -1,0 +1,19 @@
+id: no-forbidden-hud-patterns
+language: JavaScript
+severity: error
+message: "禁止在 hud/**/*.js 与 sidecars/neko-cockpit/**/*.cjs 中使用已退役或危险的 HUD API（renderCardPanel / eval / new Function / document.write / innerHTML / outerHTML / insertAdjacentHTML）：HUD 契约要求使用受控 DOM 构建与 esc() 转义，避免 XSS 与代码注入。#hud_contract"
+files:
+  - "hud/**/*.js"
+  - "sidecars/neko-cockpit/**/*.cjs"
+ignores:
+  # Reason: hud/preload_hud.js 存量使用 innerHTML 渲染经 esc()/renderRestartButtonInner 转义的受控模板，属冻结基线；其中 renderCardPanel/eval/new Function/document.write 仍由 no-retired-hud-apis 规则全量拦截。
+  - hud/preload_hud.js
+rule:
+  any:
+    - pattern: renderCardPanel
+    - pattern: eval($$$ARGS)
+    - pattern: new Function($$$ARGS)
+    - pattern: document.write($$$ARGS)
+    - pattern: $EL.innerHTML
+    - pattern: $EL.outerHTML
+    - pattern: $EL.insertAdjacentHTML($$$ARGS)

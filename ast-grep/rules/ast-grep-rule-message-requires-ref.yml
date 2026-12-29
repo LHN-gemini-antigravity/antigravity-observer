@@ -1,0 +1,11 @@
+id: ast-grep-rule-message-requires-ref
+language: Yaml
+severity: error
+message: "ast-grep 规则的 message 必须包含 # 编号或 commit 引用（例如 #hud_contract / #e648de7），以便违规报告可追溯到架构契约或提交。#ast_grep_meta"
+files:
+  - "ast-grep/rules/**/*.yml"
+rule:
+  pattern: "message: $MSG"
+constraints:
+  MSG:
+    regex: "^[^#]*$"

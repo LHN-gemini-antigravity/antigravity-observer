@@ -1,0 +1,44 @@
+id: no-forbidden-hud-patterns
+snapshots:
+  "document.write(html);\n":
+    labels:
+    - source: document.write(html)
+      style: primary
+      start: 0
+      end: 20
+  "eval(code);\n":
+    labels:
+    - source: eval(code)
+      style: primary
+      start: 0
+      end: 10
+  "new Function(\"a\", code);\n":
+    labels:
+    - source: new Function("a", code)
+      style: primary
+      start: 0
+      end: 23
+  "panel.innerHTML = html;\n":
+    labels:
+    - source: panel.innerHTML
+      style: primary
+      start: 0
+      end: 15
+  "panel.insertAdjacentHTML(\"beforeend\", html);\n":
+    labels:
+    - source: panel.insertAdjacentHTML("beforeend", html)
+      style: primary
+      start: 0
+      end: 43
+  "panel.outerHTML = html;\n":
+    labels:
+    - source: panel.outerHTML
+      style: primary
+      start: 0
+      end: 15
+  "renderCardPanel(data);\n":
+    labels:
+    - source: renderCardPanel
+      style: primary
+      start: 0
+      end: 15
