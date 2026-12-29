@@ -2,6 +2,12 @@
 
 本文件按《多Agent项目版本管理规范 v1.1》（正本：`工作区/仓库系统/资源区/规范/多Agent项目版本管理规范.md`）记录本项目的开发快照与正式版本线。既有 `v1.2.0` 正式发布线与其 Git Tag 保持原样、不回改；本文件自 `DEV-20261229-01` 起建立。
 
+## DEV-20261229-02
+
+- Changed：将 `ast-grep/rule-tests` 压平迁移至仓顶 `ast-grep-tests`（同步更新根级与 `ast-grep/sgconfig.yml`），使 `__snapshots__` 目录相对 `工作区\` 深度由 7 降至 6，满足整树卫生深度上限（≤6）。
+- Validation（2026-12-29 提交前实跑）：`ast-grep test` 与 `ast-grep test -c ast-grep/sgconfig.yml` 均 `5 passed; 0 failed`；`ast-grep scan` 0 违规；`node --test tests/hud.test.cjs tests/server.test.cjs` 20/20；`node setup.cjs --doctor` 10/10；`check-tree-hygiene.ps1` 原则1·深度已无 `antigravity-observer`。
+- Notes：仅在本地 `main` 提交并建 Annotated Tag `DEV-20261229-02`，未执行 `git push`，未触碰 `feat/dual-theme-streaming-tests`（PR #35）与既有 `v1.2.0`/`DEV-20261229-01`。
+
 ## DEV-20261229-01
 
 - Added：建立 `VERSION.yaml`，登记项目当前版本状态（`project_id: antigravity-observer`、`development_id: DEV-20261229-01`、`release_version: v1.2.0`、`maturity: stable`、`versioning_timezone: Asia/Shanghai`、`updated_at: 2026-12-29T19:01:52+08:00`）。

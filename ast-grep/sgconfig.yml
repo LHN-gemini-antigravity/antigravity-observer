@@ -5,4 +5,4 @@
 ruleDirs:
   - rules
 testConfigs:
-  - testDir: rule-tests
+  - testDir: ../ast-grep-tests
