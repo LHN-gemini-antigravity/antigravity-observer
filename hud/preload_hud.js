@@ -10,7 +10,8 @@
       style: 'gemini-neko-hud-style',
       stats: 'gemini-neko-stats-bar',
       petRoot: 'gemini-neko-pet-root',
-      modal: 'gemini-neko-observer-modal'
+      modal: 'gemini-neko-observer-modal',
+      dailyModal: 'gemini-neko-daily-modal'
     };
 
     const PAT_CURSOR_SVG = encodeURIComponent(
@@ -30,8 +31,11 @@
       '别戳太用力啦……会变笨的喵 ><'
     ];
 
-
     const GN_LUCIDE_PATHS = {
+      calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>',
+      type: '<polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/>',
+      users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+      close: '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
       sparkles: '<path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/>',
       layers: '<path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/>',
       'bar-chart-3': '<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
@@ -78,12 +82,12 @@
   gap: 6px 9px;
   width: fit-content;
   max-width: calc(100% - 12px);
-  height: 15px;
-  min-height: 15px;
-  margin: 0 auto -5px;
-  padding: 0 7px;
-  font-size: 10.5px;
-  line-height: 14px;
+  height: auto;
+  min-height: calc(var(--gn-stats-fs, 10.5px) + 5px);
+  margin: 1px auto -3px;
+  padding: 1px 8px;
+  font-size: var(--gn-stats-fs, 10.5px);
+  line-height: 1.35;
   white-space: nowrap;
   overflow: hidden;
   color: var(--muted-foreground, #8e929b);
@@ -105,8 +109,8 @@
   flex-shrink: 0;
 }
 #${IDS.stats} .gn-ico {
-  width: 11px;
-  height: 11px;
+  width: calc(var(--gn-stats-fs, 10.5px) + 0.5px);
+  height: calc(var(--gn-stats-fs, 10.5px) + 0.5px);
   opacity: 0.78;
   flex-shrink: 0;
 }
@@ -115,7 +119,7 @@
   margin: 0 1px;
 }
 #${IDS.stats} .gn-compact-pill {
-  font-size: 9.5px;
+  font-size: max(9px, calc(var(--gn-stats-fs, 10.5px) - 1px));
   padding: 0 5px;
   border-radius: 999px;
   background: rgba(245, 158, 11, 0.16);
@@ -138,7 +142,7 @@
   opacity: 0.82;
 }
 .gn-bar-row {
-  margin-bottom: 6px;
+  margin-bottom: 7px;
 }
 .gn-bar-meta {
   display: flex;
@@ -149,7 +153,7 @@
   margin-bottom: 3px;
 }
 .gn-bar-track {
-  height: 6px;
+  height: 4px;
   border-radius: 999px;
   background: color-mix(in srgb, currentColor 11%, transparent);
   overflow: hidden;
@@ -181,16 +185,54 @@
   background: transparent;
   color: inherit;
   cursor: pointer;
-  transition: background 0.14s ease, border-color 0.14s ease;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 }
 .gn-chip:hover {
-  border-color: rgba(139, 92, 246, 0.65);
-  background: rgba(139, 92, 246, 0.12);
+  border-color: color-mix(in srgb, var(--foreground, #fff) 22%, transparent);
+  background: color-mix(in srgb, var(--foreground, #fff) 8%, transparent);
 }
 .gn-chip.is-active {
-  background: #7c3aed;
-  color: #fff;
-  border-color: #7c3aed;
+  background: var(--foreground, #ededed);
+  color: var(--background, #111113);
+  border-color: transparent;
+  font-weight: 600;
+}
+.gn-icon-btn {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted-foreground, #8e8e93);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+.gn-icon-btn:hover {
+  background: color-mix(in srgb, var(--foreground, #fff) 8%, transparent);
+  color: var(--foreground, #ededed);
+}
+.gn-select {
+  height: 28px;
+  max-width: 340px;
+  padding: 0 10px;
+  border-radius: 7px;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
+  background: color-mix(in srgb, var(--foreground, #fff) 4%, transparent);
+  color: inherit;
+  font-size: 12px;
+  outline: none;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+.gn-select:hover,
+.gn-select:focus {
+  border-color: color-mix(in srgb, var(--foreground, #fff) 26%, transparent);
+  background: color-mix(in srgb, var(--foreground, #fff) 7%, transparent);
 }
 
 /* ---- Bottom-Right Gemini Catgirl Corner Widget ---- */
@@ -212,6 +254,29 @@
 #${IDS.petRoot} * {
   box-sizing: border-box;
   -webkit-app-region: no-drag;
+}
+#${IDS.petRoot},
+#${IDS.petRoot}:focus,
+#${IDS.petRoot}:focus-visible,
+#${IDS.petRoot}:focus-within,
+#${IDS.petRoot} *,
+#${IDS.petRoot} *:focus,
+#${IDS.petRoot} *:focus-visible,
+#${IDS.petRoot} *:focus-within {
+  outline: none !important;
+  outline-width: 0 !important;
+  outline-style: none !important;
+  outline-color: transparent !important;
+  -webkit-focus-ring-color: transparent !important;
+  -webkit-tap-highlight-color: transparent !important;
+}
+#${IDS.petRoot} .gn-stage,
+#${IDS.petRoot} .gn-avatar-btn,
+#${IDS.petRoot} .gn-avatar-btn:focus,
+#${IDS.petRoot} .gn-avatar-btn:focus-visible,
+#${IDS.petRoot} .gn-frame {
+  border: 0 !important;
+  box-shadow: none !important;
 }
 #${IDS.petRoot} .gn-stage {
   position: relative;
@@ -255,19 +320,26 @@
   cursor: grabbing;
   transform: scale(1.04) rotate(-2deg);
 }
-#${IDS.petRoot} .gn-avatar-btn.is-pressed {
-  transform: scaleX(1.06) scaleY(0.87) !important;
-  transition: transform 0.07s ease-out !important;
-}
 #${IDS.petRoot} .gn-avatar-flip {
   width: 100%;
   height: 100%;
   position: relative;
-  transition: transform 0.26s ease;
+  transform-origin: 50% 100%;
+  transition: transform 0.24s cubic-bezier(0.34, 1.56, 0.64, 1);
   pointer-events: none;
+}
+#${IDS.petRoot}.is-top .gn-avatar-flip {
+  transform-origin: 50% 0%;
 }
 #${IDS.petRoot}.is-left .gn-avatar-flip {
   transform: scaleX(-1);
+}
+#${IDS.petRoot} .gn-avatar-btn.is-pressed .gn-avatar-flip {
+  transform: scaleX(1.06) scaleY(0.87) !important;
+  transition: transform 0.07s ease-out !important;
+}
+#${IDS.petRoot}.is-left .gn-avatar-btn.is-pressed .gn-avatar-flip {
+  transform: scaleX(-1.06) scaleY(0.87) !important;
 }
 #${IDS.petRoot} .gn-avatar-anim {
   width: 100%;
@@ -284,6 +356,9 @@
 }
 #${IDS.petRoot}[data-pose="grin"] .gn-avatar-anim {
   animation: gnNekoGrin 0.55s ease-in-out infinite;
+}
+#${IDS.petRoot}[data-pose="wait"] .gn-avatar-anim {
+  animation: gnNekoWait 0.9s ease-in-out infinite;
 }
 @keyframes gnNekoFloat {
   0%, 100% { transform: translateY(0px); }
@@ -302,6 +377,12 @@
 @keyframes gnNekoGrin {
   0%, 100% { transform: translateY(0px) rotate(-1deg); }
   50% { transform: translateY(-3px) rotate(1.5deg); }
+}
+@keyframes gnNekoWait {
+  0%, 100% { transform: translateY(0px) rotate(0deg); }
+  25% { transform: translateY(-3.5px) rotate(-1.6deg); }
+  50% { transform: translateY(0px) rotate(0deg); }
+  75% { transform: translateY(-2.5px) rotate(1.6deg); }
 }
 
 #${IDS.petRoot} .gn-frame {
@@ -350,19 +431,27 @@
 }
 #${IDS.petRoot}.is-bubble-open .gn-thought-wrap {
   opacity: 1;
-  pointer-events: auto;
+  pointer-events: none;
   transform: translateY(0) scale(1);
 }
-#${IDS.petRoot}.is-panel-open .gn-thought-wrap {
+#${IDS.petRoot}.is-panel-open .gn-thought-wrap,
+#${IDS.petRoot}.is-panel-open .gn-thought-hit {
   opacity: 0 !important;
   pointer-events: none !important;
+}
+#${IDS.petRoot}.is-bubble-passthrough .gn-thought-wrap,
+#${IDS.petRoot}.is-bubble-passthrough .gn-thought-wrap *,
+#${IDS.petRoot}.is-bubble-passthrough .gn-thought-hit {
+  pointer-events: none !important;
+  cursor: default !important;
 }
 #${IDS.petRoot} .gn-thought-svg {
   width: 100%;
   height: 100%;
   display: block;
   overflow: visible;
-  filter: drop-shadow(0 8px 20px rgba(15, 23, 42, 0.22));
+  pointer-events: none;
+  filter: drop-shadow(0 10px 22px rgba(24, 34, 78, 0.24)) drop-shadow(0 2px 6px rgba(99, 102, 241, 0.14));
   transition: transform 0.25s ease;
 }
 #${IDS.petRoot}.is-left .gn-thought-svg {
@@ -377,34 +466,38 @@
 #${IDS.petRoot} .gn-thought-hit {
   position: absolute;
   left: 8%;
-  top: 5%;
+  top: 4.8%;
   width: 84%;
-  height: 65%;
+  height: 65.6%;
   border-radius: 999px;
+  pointer-events: none;
   cursor: pointer;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   text-align: center;
-  padding: calc(8px * var(--gn-bubble-scale, 1)) calc(18px * var(--gn-bubble-scale, 1));
+  padding: calc(7px * var(--gn-bubble-scale, 1)) calc(14px * var(--gn-bubble-scale, 1));
   overflow: hidden;
-  transition: opacity 0.16s ease;
+  transition: opacity 0.12s ease;
+}
+#${IDS.petRoot}.is-bubble-open .gn-thought-hit {
+  pointer-events: auto;
 }
 #${IDS.petRoot}.is-top .gn-thought-hit {
-  top: 30%;
+  top: 29.6%;
 }
 #${IDS.petRoot} .gn-thought-hit.is-fading {
   opacity: 0;
 }
 .gn-th-label {
-  font-size: calc(11px * var(--gn-bubble-scale, 1));
+  font-size: calc(11px * var(--gn-bubble-scale, 1) * var(--gn-bubble-font-scale, 1));
   font-weight: 700;
   color: #3b4b8c;
   line-height: 1.2;
 }
 .gn-th-hero {
-  font-size: calc(21px * var(--gn-bubble-scale, 1));
+  font-size: calc(21px * var(--gn-bubble-scale, 1) * var(--gn-bubble-font-scale, 1));
   font-weight: 900;
   line-height: 1.1;
   margin: 1px 0 2px;
@@ -412,14 +505,14 @@
   font-variant-numeric: tabular-nums;
 }
 .gn-th-sub {
-  font-size: calc(10px * var(--gn-bubble-scale, 1));
+  font-size: calc(10px * var(--gn-bubble-scale, 1) * var(--gn-bubble-font-scale, 1));
   font-weight: 600;
   color: #5b6b88;
   line-height: 1.25;
   font-variant-numeric: tabular-nums;
 }
 .gn-th-line {
-  font-size: calc(13px * var(--gn-bubble-scale, 1));
+  font-size: calc(13px * var(--gn-bubble-scale, 1) * var(--gn-bubble-font-scale, 1));
   font-weight: 800;
   color: #33418c;
   line-height: 1.35;
@@ -430,11 +523,155 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+.gn-th-quota-card {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(3.5px * var(--gn-bubble-scale, 1));
+}
+.gn-th-q-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(3px * var(--gn-bubble-scale, 1));
+  font-size: calc(10px * var(--gn-bubble-scale, 1) * var(--gn-bubble-font-scale, 1));
+  font-weight: 700;
+  color: #526096;
+  letter-spacing: 0.04em;
+  line-height: 1.1;
+}
+.gn-th-q-star {
+  color: #7c3aed;
+  font-size: calc(9.5px * var(--gn-bubble-scale, 1) * var(--gn-bubble-font-scale, 1));
+  line-height: 1;
+}
+.gn-th-q-hero {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: calc(2px * var(--gn-bubble-scale, 1));
+  line-height: 1;
+  margin: calc(0.5px * var(--gn-bubble-scale, 1)) 0;
+}
+.gn-th-q-prefix {
+  font-size: calc(13px * var(--gn-bubble-scale, 1) * var(--gn-bubble-font-scale, 1));
+  font-weight: 800;
+  opacity: 0.85;
+  letter-spacing: 0.02em;
+}
+.gn-th-q-num {
+  font-size: calc(27px * var(--gn-bubble-scale, 1) * var(--gn-bubble-font-scale, 1));
+  font-weight: 900;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  background-image: var(--gn-hero-grad);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 2px 6px var(--gn-hero-glow));
+}
+.gn-th-q-unit {
+  font-size: calc(14px * var(--gn-bubble-scale, 1) * var(--gn-bubble-font-scale, 1));
+  font-weight: 800;
+  opacity: 0.9;
+}
+.gn-th-q-bar {
+  width: 58%;
+  height: calc(3.5px * var(--gn-bubble-scale, 1));
+  border-radius: 999px;
+  background: rgba(99, 102, 241, 0.12);
+  overflow: hidden;
+  margin: calc(1px * var(--gn-bubble-scale, 1)) 0 calc(2px * var(--gn-bubble-scale, 1));
+}
+.gn-th-q-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.gn-th-q-week {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(4.5px * var(--gn-bubble-scale, 1));
+  padding: calc(2.5px * var(--gn-bubble-scale, 1)) calc(9px * var(--gn-bubble-scale, 1));
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.08), rgba(168, 85, 247, 0.06));
+  border: 1px solid rgba(99, 102, 241, 0.16);
+  font-size: calc(10.5px * var(--gn-bubble-scale, 1) * var(--gn-bubble-font-scale, 1));
+  font-weight: 700;
+  color: #475569;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.gn-th-q-dot {
+  width: calc(5.5px * var(--gn-bubble-scale, 1));
+  height: calc(5.5px * var(--gn-bubble-scale, 1));
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.gn-th-q-week-val {
+  font-weight: 900;
+  color: #1e293b;
+}
+#${IDS.petRoot}.is-review-alert .gn-thought-svg .gn-th-outline {
+  stroke: #d97706 !important;
+}
+#${IDS.petRoot}.is-review-alert .gn-thought-svg .gn-th-sparkle {
+  fill: #f59e0b;
+  opacity: 0.55;
+}
+.gn-th-proj {
+  font-size: calc(14px * var(--gn-bubble-scale, 1) * var(--gn-bubble-font-scale, 1));
+  font-weight: 900;
+  color: #b45309;
+  line-height: 1.25;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .gn-th-hint {
   margin-top: 3px;
-  font-size: calc(9px * var(--gn-bubble-scale, 1));
-  color: #475569;
+  font-size: calc(9px * var(--gn-bubble-scale, 1) * var(--gn-bubble-font-scale, 1));
+  color: #94a3b8;
   font-weight: 600;
+}
+.gn-th-bars {
+  width: 84%;
+  display: flex;
+  flex-direction: column;
+  gap: calc(3.5px * var(--gn-bubble-scale, 1));
+}
+.gn-th-bar-row {
+  display: flex;
+  flex-direction: column;
+  gap: calc(1.5px * var(--gn-bubble-scale, 1));
+}
+.gn-th-bar-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(4px * var(--gn-bubble-scale, 1));
+  white-space: nowrap;
+  font-size: calc(10px * var(--gn-bubble-scale, 1) * var(--gn-bubble-font-scale, 1));
+  font-weight: 800;
+  color: #000000;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+.gn-th-bar-track {
+  width: 100%;
+  height: calc(6px * var(--gn-bubble-scale, 1));
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.25);
+  overflow: hidden;
+}
+.gn-th-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.25s ease;
 }
 
 /* ---- Right-Click Card (Image 4) & Standalone Settings Popover ---- */
@@ -458,6 +695,28 @@
   pointer-events: none;
   transform: translateY(8px) scale(0.97);
   transition: opacity 0.18s ease, transform 0.18s ease, visibility 0.18s ease;
+}
+#${IDS.petRoot} .gn-panel::-webkit-scrollbar,
+.gn-modal-body::-webkit-scrollbar,
+.gn-dialogue-list::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+#${IDS.petRoot} .gn-panel::-webkit-scrollbar-track,
+.gn-modal-body::-webkit-scrollbar-track,
+.gn-dialogue-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+#${IDS.petRoot} .gn-panel::-webkit-scrollbar-thumb,
+.gn-modal-body::-webkit-scrollbar-thumb,
+.gn-dialogue-list::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--foreground, #fff) 16%, transparent);
+  border-radius: 999px;
+}
+#${IDS.petRoot} .gn-panel::-webkit-scrollbar-thumb:hover,
+.gn-modal-body::-webkit-scrollbar-thumb:hover,
+.gn-dialogue-list::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--foreground, #fff) 28%, transparent);
 }
 #${IDS.petRoot}.is-left .gn-panel {
   right: auto;
@@ -493,30 +752,50 @@
   flex-shrink: 0;
 }
 .gn-state-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   font-size: 10px;
-  font-weight: 700;
-  padding: 1px 6px;
+  font-weight: 500;
+  padding: 1px 7px;
   border-radius: 999px;
-  background: rgba(139, 92, 246, 0.18);
-  color: color-mix(in srgb, #8b5cf6 55%, var(--foreground, #e9d5ff));
-  border: 1px solid rgba(139, 92, 246, 0.38);
+  background: color-mix(in srgb, var(--foreground, #fff) 6%, transparent);
+  color: var(--muted-foreground, #a1a1aa);
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.1));
   white-space: nowrap;
 }
+.gn-state-tag::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: #71717a;
+  flex-shrink: 0;
+}
 .gn-state-tag.is-eat {
-  background: rgba(245, 158, 11, 0.18);
-  color: color-mix(in srgb, #f59e0b 65%, var(--foreground, #fef3c7));
-  border-color: rgba(245, 158, 11, 0.42);
+  background: rgba(245, 158, 11, 0.12);
+  color: color-mix(in srgb, #f59e0b 75%, var(--foreground, #fef3c7));
+  border-color: rgba(245, 158, 11, 0.3);
 }
+.gn-state-tag.is-eat::before { background: #f59e0b; }
 .gn-state-tag.is-xd {
-  background: rgba(236, 72, 153, 0.18);
-  color: color-mix(in srgb, #ec4899 65%, var(--foreground, #fce7f3));
-  border-color: rgba(236, 72, 153, 0.42);
+  background: rgba(236, 72, 153, 0.12);
+  color: color-mix(in srgb, #ec4899 72%, var(--foreground, #fce7f3));
+  border-color: rgba(236, 72, 153, 0.3);
 }
+.gn-state-tag.is-xd::before { background: #ec4899; }
 .gn-state-tag.is-grin {
-  background: rgba(16, 185, 129, 0.18);
-  color: color-mix(in srgb, #10b981 65%, var(--foreground, #d1fae5));
-  border-color: rgba(16, 185, 129, 0.42);
+  background: rgba(16, 185, 129, 0.12);
+  color: color-mix(in srgb, #10b981 75%, var(--foreground, #d1fae5));
+  border-color: rgba(16, 185, 129, 0.3);
 }
+.gn-state-tag.is-grin::before { background: #10b981; }
+.gn-state-tag.is-wait {
+  background: rgba(245, 158, 11, 0.16);
+  color: color-mix(in srgb, #f59e0b 82%, var(--foreground, #fef3c7));
+  border-color: rgba(217, 119, 6, 0.4);
+}
+.gn-state-tag.is-wait::before { background: #f59e0b; }
 .gn-card-sec {
   margin-top: 10px;
   padding-top: 9px;
@@ -549,15 +828,15 @@
 .gn-sub-breakdown {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 7px;
-  margin-top: 4px;
+  gap: 4px 8px;
+  margin-top: 5px;
   font-size: 10px;
-  color: var(--muted-foreground, #94a3b8);
+  color: var(--muted-foreground, #8e8e93);
 }
 .gn-card-actions {
   display: flex;
   gap: 6px;
-  margin-top: 10px;
+  margin-top: 12px;
   flex-wrap: wrap;
 }
 .gn-btn {
@@ -576,19 +855,129 @@
   cursor: pointer;
   text-align: center;
   white-space: nowrap;
-  transition: border-color 0.14s ease, background 0.14s ease;
+  transition: border-color 0.14s ease, background 0.14s ease, opacity 0.14s ease;
 }
 .gn-btn:hover {
-  border-color: #8b5cf6;
-  background: rgba(139, 92, 246, 0.16);
+  border-color: color-mix(in srgb, var(--foreground, #fff) 20%, transparent);
+  background: color-mix(in srgb, var(--foreground, #fff) 9%, transparent);
 }
 .gn-btn-primary {
   background: #1d4ed8;
   color: #fff;
   border-color: transparent;
+  font-weight: 600;
 }
 .gn-btn-primary:hover {
-  filter: brightness(1.08);
+  background: #1e40af;
+  border-color: transparent;
+  opacity: 0.9;
+}
+.gn-btn-primary .gn-lucide {
+  opacity: 0.92;
+}
+.gn-gh-wrap {
+  margin-top: 9px;
+  padding: 8px 6px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--foreground, #fff) 4%, transparent);
+  border: 1px solid color-mix(in srgb, var(--border, rgba(255,255,255,0.1)) 85%, transparent);
+}
+.gn-gh-grid-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 4px;
+}
+.gn-gh-cal-col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.gn-gh-months {
+  position: relative;
+  height: 13px;
+  font-size: 9.5px;
+  color: var(--muted-foreground, #94a3b8);
+  line-height: 13px;
+  margin-bottom: 3px;
+}
+.gn-gh-month {
+  position: absolute;
+  top: 0;
+  white-space: nowrap;
+}
+.gn-gh-weekdays {
+  display: grid;
+  grid-template-rows: repeat(7, 11px);
+  gap: 2px;
+  width: 14px;
+  flex-shrink: 0;
+  font-size: 9px;
+  line-height: 11px;
+  color: var(--muted-foreground, #94a3b8);
+  text-align: right;
+  padding-right: 1px;
+  padding-top: 16px;
+}
+.gn-gh-weeks {
+  display: flex;
+  gap: 2px;
+  flex-shrink: 0;
+}
+.gn-gh-col {
+  display: grid;
+  grid-template-rows: repeat(7, 11px);
+  gap: 2px;
+}
+.gn-gh-cell {
+  width: 11px;
+  height: 11px;
+  border-radius: 2.5px;
+  cursor: pointer;
+  border: 1px solid color-mix(in srgb, var(--foreground, #888) 8%, transparent);
+  transition: transform 0.1s ease, box-shadow 0.1s ease, border-color 0.1s ease;
+}
+.gn-gh-cell.is-future {
+  visibility: hidden;
+  pointer-events: none;
+}
+#${IDS.petRoot} .gn-gh-cell:hover,
+#${IDS.petRoot} .gn-gh-cell.is-selected {
+  border-color: #8b5cf6 !important;
+  box-shadow: 0 0 0 1.5px rgba(139, 92, 246, 0.85) !important;
+  transform: scale(1.08);
+  position: relative;
+  z-index: 2;
+}
+.gn-gh-legend {
+  margin-top: 7px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 9.5px;
+  color: var(--muted-foreground, #94a3b8);
+}
+.gn-gh-legend-swatches {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.gn-gh-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  display: inline-block;
+  border: 1px solid color-mix(in srgb, var(--foreground, #888) 8%, transparent);
+}
+.gn-gh-detail {
+  margin-top: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--foreground, #fff) 5%, transparent);
+  border: 1px solid color-mix(in srgb, var(--border, rgba(255,255,255,0.1)) 85%, transparent);
+  font-size: 10.5px;
+  line-height: 1.45;
 }
 .gn-btn-danger {
   border-color: rgba(225, 29, 72, 0.42);
@@ -629,7 +1018,7 @@
 }
 .gn-range {
   width: 100%;
-  accent-color: #8b5cf6;
+  accent-color: var(--foreground, #e4e4e7);
   cursor: pointer;
 }
 .gn-chip-row {
@@ -654,7 +1043,7 @@
   outline: none;
 }
 .gn-text-input:focus {
-  border-color: #8b5cf6;
+  border-color: color-mix(in srgb, var(--foreground, #fff) 32%, transparent);
 }
 .gn-dialogue-list {
   margin-top: 6px;
@@ -690,6 +1079,86 @@
 .gn-del-btn:hover {
   color: #ef4444;
 }
+.gn-sound-list {
+  margin-top: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.gn-sound-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--foreground, #fff) 5%, transparent);
+  font-size: 10.5px;
+}
+.gn-sound-meta {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.gn-sound-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0.72;
+  font-size: 10px;
+}
+.gn-sound-actions {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+.gn-other-accounts {
+  margin-top: 7px;
+  padding-top: 6px;
+  border-top: 1px dashed color-mix(in srgb, var(--foreground, #fff) 14%, transparent);
+}
+.gn-other-accounts-title {
+  font-size: 10px;
+  font-weight: 700;
+  opacity: 0.78;
+  margin-bottom: 4px;
+}
+.gn-other-acc-card {
+  padding: 5px 6px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--foreground, #fff) 5%, transparent);
+  margin-bottom: 4px;
+  font-size: 10px;
+}
+.gn-other-acc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 2px;
+}
+.gn-other-acc-email {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.gn-other-acc-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  line-height: 1.4;
+}
+.gn-reset-expired {
+  color: #10b981;
+  font-weight: 700;
+}
 
 /* Floating Heart / Sparkle Particles */
 .gn-particle {
@@ -721,8 +1190,9 @@
   }
 }
 
-/* Full Context Observation Modal (反重力上下文观察窗口) */
-#${IDS.modal} {
+/* Full Context Observation Modal & Daily Token Modal */
+#${IDS.modal},
+#${IDS.dailyModal} {
   position: fixed;
   inset: 0;
   z-index: 2147483100;
@@ -734,15 +1204,87 @@
   -webkit-app-region: no-drag;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
 }
-#${IDS.modal}.is-open {
+#${IDS.modal}.is-open,
+#${IDS.dailyModal}.is-open {
   display: flex;
 }
-#${IDS.modal} * {
+#${IDS.modal} *,
+#${IDS.dailyModal} * {
   box-sizing: border-box;
   -webkit-app-region: no-drag;
 }
+.gn-daily-row {
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--foreground, #fff) 3%, transparent);
+  border: 1px solid color-mix(in srgb, var(--border, #ffffff12) 85%, transparent);
+}
+.gn-daily-row + .gn-daily-row {
+  margin-top: 7px;
+}
+.gn-daily-row.is-today {
+  border-color: color-mix(in srgb, var(--foreground, #fff) 22%, transparent);
+  background: color-mix(in srgb, var(--foreground, #fff) 5%, transparent);
+}
+.gn-daily-row-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.gn-daily-date {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+}
+.gn-daily-tag {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--foreground, #fff) 9%, transparent);
+  color: var(--foreground, #e4e4e7);
+}
+.gn-daily-bar-wrap {
+  margin-top: 6px;
+  height: 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--foreground, #fff) 8%, transparent);
+  overflow: hidden;
+  display: flex;
+}
+.gn-daily-seg {
+  height: 100%;
+  transition: width 0.22s ease;
+}
+.gn-daily-sub {
+  margin-top: 5px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 10px;
+  font-size: 10.5px;
+  color: var(--muted-foreground, #94a3b8);
+}
+.gn-daily-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 10.5px;
+  color: var(--muted-foreground, #94a3b8);
+}
+.gn-daily-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  margin-right: 4px;
+  vertical-align: middle;
+}
 .gn-modal-card {
-  width: min(760px, 95vw);
+  width: min(760px, 94vw);
   max-height: 86vh;
   display: flex;
   flex-direction: column;
@@ -764,14 +1306,16 @@
   border-bottom: 1px solid color-mix(in srgb, currentColor 12%, transparent);
 }
 #gn-conv-select option {
-  background: var(--card, #181a24);
-  color: var(--foreground, #f8fafc);
+  background: var(--card, #18181b);
+  color: var(--foreground, #ededed);
 }
 .gn-modal-body {
   flex: 1 1 auto;
   min-height: 0;
   padding: 14px 16px 18px;
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--foreground, #fff) 16%, transparent) transparent;
   overscroll-behavior: contain;
   display: block;
 }
@@ -881,6 +1425,53 @@
       return `${Math.max(1, mins)}m`;
     }
 
+    function fmtResetLabel(isoOrMs, prefix) {
+      const compact = fmtResetCompact(isoOrMs);
+      if (!compact) return '';
+      return compact === '即将重置'
+        ? `${prefix ? `${prefix} ` : ''}即将重置`
+        : `${prefix ? `${prefix} ` : ''}${compact}重置`;
+    }
+
+    function fmtAccountResetStatus(isoOrMs) {
+      const ms = typeof isoOrMs === 'number' ? isoOrMs : Date.parse(isoOrMs || '');
+      if (!ms || !Number.isFinite(ms) || ms <= 0) return { text: '', expired: false };
+      const diff = ms - Date.now();
+      if (diff <= 0) return { text: '已到刷新时间 / 待同步', expired: true };
+      const mins = Math.floor(diff / 60000);
+      const hrs = Math.floor(mins / 60);
+      const days = Math.floor(hrs / 24);
+      const dt = new Date(ms);
+      const pad = (n) => String(n).padStart(2, '0');
+      const hhmm = `${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
+      const clock = diff >= 86400000 ? `${pad(dt.getMonth() + 1)}/${pad(dt.getDate())} ${hhmm}` : hhmm;
+      if (days > 0) return { text: `${days}天${hrs % 24}小时后重置 (${clock})`, expired: false };
+      if (hrs > 0) return { text: `${hrs}小时${mins % 60}分后重置 (${clock})`, expired: false };
+      return { text: `${Math.max(1, mins)}分钟后重置 (${clock})`, expired: false };
+    }
+
+    function fmtRelativeAgo(ms) {
+      const n = Number(ms) || 0;
+      if (!n || n <= 0) return '';
+      const diff = Math.max(0, Date.now() - n);
+      const mins = Math.floor(diff / 60000);
+      if (mins < 1) return '刚刚';
+      if (mins < 60) return `${mins}分钟前`;
+      const hrs = Math.floor(mins / 60);
+      if (hrs < 24) return `${hrs}小时前`;
+      return `${Math.floor(hrs / 24)}天前`;
+    }
+
+    function getOtherRememberedAccounts() {
+      const list = (hud.state && Array.isArray(hud.state.accountQuotas)) ? hud.state.accountQuotas : [];
+      const activeEmail = String((hud.state && hud.state.plan && hud.state.plan.email) || '').trim().toLowerCase();
+      return list.filter((a) => {
+        if (!a || typeof a.email !== 'string') return false;
+        const em = a.email.trim().toLowerCase();
+        return em && em !== activeEmail;
+      });
+    }
+
     function esc(s) {
       return String(s ?? '')
         .replace(/&/g, '&amp;')
@@ -890,7 +1481,15 @@
         .replace(/'/g, '&#39;');
     }
 
-    function pctColor(pct, invertForRemaining = false, surface = 'dark') {
+    function hudSurface() {
+      if (typeof document === 'undefined') return 'dark';
+      const root = document.documentElement;
+      if (root.matches('.light, [data-theme="light"]')) return 'light';
+      if (root.matches('.dark, [data-theme="dark"]')) return 'dark';
+      return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+    }
+
+    function pctColor(pct, invertForRemaining = false, surface = hudSurface()) {
       const val = Number(pct) || 0;
       const isLight = surface === 'light';
       if (invertForRemaining) {
@@ -1000,30 +1599,48 @@
     }
 
     // ---- HUD State ----
+    const REVIEW_BUBBLE_AUTO_HIDE_MS = 4000;
     const hud = {
       prefs: {
         prefsVersion: 2,
         enabled: true,
         showStatsBar: true,
+        statsBarFontSize: 10.5,
         size: 112,
         bubbleScale: 1,
+        bubbleFontScale: 1,
+        bubbleAutoHideSec: 8,
+        turnCostAutoHideSec: 10,
+        bubbleStyle: 'text',
+        openSidecarShortcut: 'off',
+        pinObserverToolbar: false,
         opacity: 1,
         soundEnabled: true,
         soundSet: 'boing',
         volume: 0.78,
         customAudioPath: '',
+        customSounds: { press: '', release: '', complete: '', review: '' },
+        customSoundNames: { press: '', release: '', complete: '', review: '' },
+        avoidSidePane: true,
+        avoidScrollbar: false,
+        scrollbarMargin: 16,
         completionEasterEgg: true,
         completionSound: false,
         turnCostBubble: true,
+        reviewAlertEnabled: true,
+        reviewAlertSound: true,
+        skin: 'purple',
         anchor: { v: 2, hAnchor: 'right', hDist: 0, vAnchor: 'bottom', vDist: 0 },
         patCount: 0,
         customDialogues: [],
-        customFrames: { idle: '', eat: '', grin: '', xd: '' }
+        customFrames: { idle: '', eat: '', grin: '', xd: '', wait: '' }
       },
       frames: {},
       defaultFrames: {},
+      builtinSkins: { purple: {}, heterochromia: {} },
       soundsB64: {},
       customAudio: null,
+      customSounds: { press: null, release: null, complete: null, review: null },
       activeConvId: '__init__',
       refreshSeq: 0,
       state: null,
@@ -1031,13 +1648,25 @@
       modalConvId: '',
       modalBreakdown: null,
       modalConvList: [],
+      dailyModalOpen: false,
+      dailyDays: 14,
+      dailyData: null,
+      dailyLoading: false,
+      dailyModalSeq: 0,
       pollTimer: null,
       // Pet runtime state
       composing: false,
-      bubbleStage: 0, // 0 = closed, 1 = quota & context, 2 = dialogue line, 3 = turn-end quota cost (10s)
+      bubbleStage: 0, // 0 = closed, 1 = quota & context, 2 = dialogue line, 3 = turn-end quota cost (10s), 4 = review/confirm alert
       currentDialogue: '',
       lastDialogueText: '',
-      panelMode: '', // '' | 'card' (Image 4) | 'settings'
+      panelMode: '', // '' | 'card' (Image 4) | 'settings' | 'daily'
+      settingsNotice: '',
+      settingsNoticeTimer: null,
+      lastCardHeight: 0,
+      dailyPanelData: null,
+      dailyPanelLoading: false,
+      dailyHeatmapSeq: 0,
+      dailySelectedDate: '',
       pokeUntil: 0,
       pokeTimer: null,
       celebrateUntil: 0,
@@ -1048,8 +1677,25 @@
       turnBaseline: null,
       turnEndTimer: null,
       turnBubbleTimer: null,
+      pokeBubbleTimer: null,
+      bubbleFadeTimer: null,
+      bubbleHovered: false,
+      reviewBubbleTimer: null,
       turnSummary: null,
+      activeReview: null,
+      alertedReviewKeys: new Set(),
+      dismissedReviewKeys: new Set(),
+      reviewClearGrace: new Map(),
       curPose: 'idle',
+      nativeSidePane: { active: false, left: 0, rightInset: 0, top: 0, bottom: 0, ts: 0 },
+      lastSidePaneInset: 0,
+      sidePaneResizeTimer: null,
+      sidePaneIpcTimer: null,
+      sidePaneLastIpcAt: 0,
+      chatPaneResizeObs: null,
+      chatPaneObservedEl: null,
+      overlayActiveSent: false,
+      isDraggingPet: false,
       restartState: 'idle', // 'idle' | 'confirm' | 'restarting'
       restartConfirmTimer: null,
       restartError: ''
@@ -1143,18 +1789,36 @@
       }
     }
 
+    function getCustomSoundAsset(slot) {
+      if (hud.customSounds && hud.customSounds[slot] && hud.customSounds[slot].b64) {
+        return hud.customSounds[slot];
+      }
+      if (slot === 'release' && hud.customAudio && hud.customAudio.b64) {
+        return hud.customAudio;
+      }
+      return null;
+    }
+
     function warmActiveSounds() {
       if (!hud.prefs.soundEnabled) return;
       if (hud.composing) return;
       const set = hud.prefs.soundSet || 'boing';
-      if (set === 'custom' && hud.customAudio && hud.customAudio.b64) {
-        void decodeSoundKey('custom', hud.customAudio.b64);
+      if (set === 'custom') {
+        const pressAsset = getCustomSoundAsset('press');
+        const relAsset = getCustomSoundAsset('release');
+        if (pressAsset) void decodeSoundKey('custom_press', pressAsset.b64);
+        if (relAsset) void decodeSoundKey('custom_release', relAsset.b64);
       } else {
         const activeSet = ['boing', 'nya', 'duck'].includes(set) ? set : 'boing';
         if (hud.soundsB64[`${activeSet}_press`]) void decodeSoundKey(`${activeSet}_press`, hud.soundsB64[`${activeSet}_press`]);
         if (hud.soundsB64[`${activeSet}_release`]) void decodeSoundKey(`${activeSet}_release`, hud.soundsB64[`${activeSet}_release`]);
       }
-      if (hud.soundsB64.combo_chime) void decodeSoundKey('combo_chime', hud.soundsB64.combo_chime);
+      const completeAsset = getCustomSoundAsset('complete');
+      if (completeAsset) void decodeSoundKey('custom_complete', completeAsset.b64);
+      else if (hud.soundsB64.combo_chime) void decodeSoundKey('combo_chime', hud.soundsB64.combo_chime);
+      const reviewAsset = getCustomSoundAsset('review');
+      if (reviewAsset) void decodeSoundKey('custom_review', reviewAsset.b64);
+      else if (hud.soundsB64.review_alert) void decodeSoundKey('review_alert', hud.soundsB64.review_alert);
     }
 
     function playOscFallback(kind) {
@@ -1162,10 +1826,28 @@
       if (!ctx) return;
       try {
         const now = ctx.currentTime;
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
         const vol = Math.max(0, Math.min(1, Number(hud.prefs.volume) || 0.78)) * 0.22;
         if (vol <= 0.001) return;
+        if (kind === 'alert') {
+          const notes = [880, 1108.73, 1318.51];
+          notes.forEach((freq, idx) => {
+            const t0 = now + idx * 0.095;
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, t0);
+            gain.gain.setValueAtTime(0.001, t0);
+            gain.gain.linearRampToValueAtTime(vol, t0 + 0.012);
+            gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.14);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(t0);
+            osc.stop(t0 + 0.15);
+          });
+          return;
+        }
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
         osc.type = 'sine';
         if (kind === 'press') {
           osc.frequency.setValueAtTime(340, now);
@@ -1231,7 +1913,19 @@
     function playPressSound() {
       if (!hud.prefs.soundEnabled) return;
       const set = hud.prefs.soundSet || 'boing';
-      if (set === 'custom') return;
+      if (set === 'custom') {
+        const pressAsset = getCustomSoundAsset('press');
+        if (!pressAsset) return;
+        const buf = decodedAudio.custom_press;
+        if (buf) {
+          lastPressPlayback = { startedAt: performance.now(), duration: buf.duration, key: 'custom_press' };
+          playDecodedBuffer(buf, 0);
+        } else {
+          lastPressPlayback = { startedAt: performance.now(), duration: 0.08, key: 'custom_press' };
+          playKeyedSound('custom_press', pressAsset.b64, 0, 'press');
+        }
+        return;
+      }
       const key = `${set}_press`;
       const b64 = hud.soundsB64[key];
       const buf = decodedAudio[key];
@@ -1246,18 +1940,17 @@
 
     function playPokeReleaseSound(isCombo = false) {
       if (!hud.prefs.soundEnabled) return;
-      if (isCombo && hud.soundsB64.combo_chime) {
-        playKeyedSound('combo_chime', hud.soundsB64.combo_chime, 0.02, 'release');
-        return;
+      if (isCombo) {
+        const completeAsset = getCustomSoundAsset('complete');
+        if (completeAsset) {
+          playKeyedSound('custom_complete', completeAsset.b64, 0.02, 'release');
+          return;
+        }
+        if (hud.soundsB64.combo_chime) {
+          playKeyedSound('combo_chime', hud.soundsB64.combo_chime, 0.02, 'release');
+          return;
+        }
       }
-      const set = hud.prefs.soundSet || 'boing';
-      if (set === 'custom' && hud.customAudio && hud.customAudio.b64) {
-        playKeyedSound('custom', hud.customAudio.b64, 0, 'release');
-        return;
-      }
-      const activeSet = ['boing', 'nya', 'duck'].includes(set) ? set : 'boing';
-      const key = `${activeSet}_release`;
-      const b64 = hud.soundsB64[key];
       let delaySec = 0;
       if (lastPressPlayback.startedAt > 0 && lastPressPlayback.duration > 0) {
         const elapsed = (performance.now() - lastPressPlayback.startedAt) / 1000;
@@ -1266,13 +1959,64 @@
           delaySec = Math.max(0, remain - RELEASE_LEAD_MS / 1000);
         }
       }
+      const set = hud.prefs.soundSet || 'boing';
+      if (set === 'custom') {
+        const relAsset = getCustomSoundAsset('release');
+        if (relAsset) {
+          playKeyedSound('custom_release', relAsset.b64, delaySec, 'release');
+          return;
+        }
+        if (getCustomSoundAsset('press')) return;
+      }
+      const activeSet = ['boing', 'nya', 'duck'].includes(set) ? set : 'boing';
+      const key = `${activeSet}_release`;
+      const b64 = hud.soundsB64[key];
       playKeyedSound(key, b64, delaySec, 'release');
     }
 
     function playCompletionSound() {
       if (!hud.prefs.soundEnabled || !hud.prefs.completionSound) return;
+      const customComplete = getCustomSoundAsset('complete');
+      if (customComplete) {
+        playKeyedSound('custom_complete', customComplete.b64, 0, 'release');
+        return;
+      }
       if (hud.soundsB64.combo_chime) {
         playKeyedSound('combo_chime', hud.soundsB64.combo_chime, 0, 'release');
+      }
+    }
+
+    function playReviewAlertSound() {
+      if (!hud.prefs.soundEnabled || hud.prefs.reviewAlertSound === false) return;
+      const customReview = getCustomSoundAsset('review');
+      if (customReview) {
+        playKeyedSound('custom_review', customReview.b64, 0, 'alert');
+        return;
+      }
+      playKeyedSound('review_alert', hud.soundsB64.review_alert, 0, 'alert');
+    }
+
+    function previewSoundSlot(slot) {
+      if (!hud.prefs.soundEnabled) savePrefsPatch({ soundEnabled: true });
+      warmActiveSounds();
+      const set = hud.prefs.soundSet || 'boing';
+      const activeSet = ['boing', 'nya', 'duck'].includes(set) ? set : 'boing';
+      if (slot === 'press') {
+        const a = getCustomSoundAsset('press');
+        if (a) playKeyedSound('custom_press', a.b64, 0, 'press');
+        else playKeyedSound(`${activeSet}_press`, hud.soundsB64[`${activeSet}_press`], 0, 'press');
+      } else if (slot === 'release') {
+        const a = getCustomSoundAsset('release');
+        if (a) playKeyedSound('custom_release', a.b64, 0, 'release');
+        else playKeyedSound(`${activeSet}_release`, hud.soundsB64[`${activeSet}_release`], 0, 'release');
+      } else if (slot === 'complete') {
+        const a = getCustomSoundAsset('complete');
+        if (a) playKeyedSound('custom_complete', a.b64, 0, 'release');
+        else playKeyedSound('combo_chime', hud.soundsB64.combo_chime, 0, 'release');
+      } else if (slot === 'review') {
+        const a = getCustomSoundAsset('review');
+        if (a) playKeyedSound('custom_review', a.b64, 0, 'alert');
+        else playKeyedSound('review_alert', hud.soundsB64.review_alert, 0, 'alert');
       }
     }
 
@@ -1317,6 +2061,13 @@
     }
 
     // ---- Component A: Input Stats Bar ----
+    function applyStatsBarStyle(barEl) {
+      const bar = barEl || document.getElementById(IDS.stats);
+      if (!bar) return;
+      const fs = Math.max(9, Math.min(16, Number(hud.prefs.statsBarFontSize) || 10.5));
+      bar.style.setProperty('--gn-stats-fs', `${fs}px`);
+    }
+
     function mountStatsBarOnly() {
       if (hud.prefs.showStatsBar === false) {
         const old = document.getElementById(IDS.stats);
@@ -1335,12 +2086,15 @@
           openObserverModal();
         });
         inputBox.insertAdjacentElement('afterend', bar);
+        applyStatsBarStyle(bar);
         return true;
       }
       if (bar.previousElementSibling !== inputBox) {
         inputBox.insertAdjacentElement('afterend', bar);
+        applyStatsBarStyle(bar);
         return true;
       }
+      applyStatsBarStyle(bar);
       return false;
     }
 
@@ -1354,6 +2108,7 @@
     function updateStatsBar() {
       const bar = document.getElementById(IDS.stats);
       if (!bar) return;
+      applyStatsBarStyle(bar);
       const conv = hud.state && hud.state.conv;
       const r = 5;
       const c = 2 * Math.PI * r;
@@ -1370,7 +2125,7 @@
             <span>新对话</span>
           </span>
           <span class="gn-seg">
-            <svg class="gn-ico" viewBox="0 0 16 16" style="width:11px;height:11px;">
+            <svg class="gn-ico" viewBox="0 0 16 16">
               <circle cx="8" cy="8" r="${r}" fill="none" stroke="currentColor" stroke-opacity="0.24" stroke-width="2.2"/>
             </svg>
             <span>0%</span>
@@ -1413,7 +2168,7 @@
           <span>缓存命中 ${hitStr}</span>
         </span>
         <span class="gn-seg">
-          <svg class="gn-ico" viewBox="0 0 16 16" style="width:11px;height:11px;">
+          <svg class="gn-ico" viewBox="0 0 16 16">
             <circle cx="8" cy="8" r="${r}" fill="none" stroke="currentColor" stroke-opacity="0.24" stroke-width="2.2"/>
             ${ctxPct !== null ? `<circle cx="8" cy="8" r="${r}" fill="none" stroke="${ringColor}" stroke-width="2.2" stroke-dasharray="${fill.toFixed(2)} ${c.toFixed(2)}" transform="rotate(-90 8 8)" stroke-linecap="round"/>` : ''}
           </svg>
@@ -1441,7 +2196,218 @@
       };
     }
 
-    function anchorToLeftTop(anchor, size) {
+    function syncNativeOverlayState() {
+      const active = Boolean(hud.modalOpen || hud.dailyModalOpen || hud.isDraggingPet);
+      if (active === hud.overlayActiveSent) return;
+      hud.overlayActiveSent = active;
+      try {
+        ipcRenderer.invoke('neko-hud:set-overlay-active', active).catch(() => {});
+      } catch {}
+    }
+
+    function getScrollbarInset() {
+      if (!hud.prefs.avoidScrollbar) return 0;
+      const v = Number(hud.prefs.scrollbarMargin);
+      return Number.isFinite(v) ? Math.max(6, Math.min(48, Math.round(v))) : 16;
+    }
+
+    function isSidePaneCandidateRect(r, vw, vh, ibRect) {
+      if (
+        !r ||
+        r.width < 160 ||
+        r.height < Math.max(180, vh * 0.35) ||
+        r.right < vw - 56 ||
+        r.width > vw - 180
+      ) {
+        return false;
+      }
+      if (ibRect) {
+        return r.left >= ibRect.right - 24;
+      }
+      return r.left >= Math.max(380, vw * 0.32) && r.width <= vw * 0.68;
+    }
+
+    function expandToOuterRightPaneLeft(el, baseRect, vw, inputBox, ibRect) {
+      let bestLeft = baseRect.left;
+      let cur = el && el.parentElement;
+      const minAllowedLeft = ibRect ? Math.max(120, ibRect.right - 24) : Math.max(380, vw * 0.32);
+      for (let i = 0; i < 6 && cur && cur !== document.body && cur !== document.documentElement; i++) {
+        if (inputBox && typeof cur.contains === 'function' && cur.contains(inputBox)) break;
+        const pr = cur.getBoundingClientRect();
+        if (!pr || pr.width > vw * 0.85 || pr.left < minAllowedLeft || (baseRect.left - pr.left) > 36) break;
+        if (pr.right >= vw - 48 && pr.left < bestLeft) bestLeft = pr.left;
+        cur = cur.parentElement;
+      }
+      return bestLeft;
+    }
+
+    function isSidePaneElVisible(el) {
+      try {
+        if (!el || !el.isConnected) return false;
+        const r = el.getBoundingClientRect();
+        if (r.width <= 0 || r.height <= 0) return false;
+        const cs = getComputedStyle(el);
+        if (cs.display === 'none' || cs.visibility === 'hidden' || cs.pointerEvents === 'none' || parseFloat(cs.opacity) <= 0.02) {
+          return false;
+        }
+        let cur = el;
+        for (let i = 0; i < 32 && cur && cur !== document.body && cur !== document.documentElement; i++) {
+          if (cur.hasAttribute && (cur.hasAttribute('hidden') || cur.hasAttribute('inert'))) return false;
+          if (cur.getAttribute && (cur.getAttribute('aria-hidden') === 'true' || cur.getAttribute('data-visible') === 'false')) return false;
+          const acs = getComputedStyle(cur);
+          if (acs.display === 'none' || acs.visibility === 'hidden' || parseFloat(acs.opacity) <= 0.02) return false;
+          cur = cur.parentElement;
+        }
+        const tag = String(el.tagName || '').toUpperCase();
+        const isBrowserHole = Boolean(el.hasAttribute && el.hasAttribute('data-browser-hole'));
+        if ((tag === 'IFRAME' || tag === 'WEBVIEW' || isBrowserHole) && typeof document.elementFromPoint === 'function') {
+          const cx = Math.round(r.left + r.width * 0.5);
+          const cy = Math.round(r.top + r.height * 0.5);
+          const vw = window.innerWidth || 0;
+          const vh = window.innerHeight || 0;
+          if (cx > 0 && cy > 0 && cx < vw && cy < vh) {
+            const hit = document.elementFromPoint(cx, cy);
+            if (
+              hit &&
+              !isOwnHudNode(hit) &&
+              hit !== el &&
+              !(typeof el.contains === 'function' && el.contains(hit)) &&
+              !(typeof hit.contains === 'function' && hit.contains(el))
+            ) {
+              return false;
+            }
+          }
+        }
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    function isOwnHudNode(el) {
+      if (!el || typeof el.closest !== 'function') return false;
+      return Boolean(
+        el.closest('#' + IDS.petRoot) ||
+        el.closest('#' + IDS.modal) ||
+        el.closest('#' + IDS.dailyModal) ||
+        el.closest('#' + IDS.stats)
+      );
+    }
+
+    function detectRightSidePane(vw, vh) {
+      if (hud.prefs.avoidSidePane === false) {
+        return { active: false, left: vw, inset: 0 };
+      }
+      let bestLeft = Infinity;
+      const inputBox = (() => {
+        try { return findVisibleEl('[data-testid="agent-input-box"]'); } catch { return null; }
+      })();
+      const ibRect = (() => {
+        if (!inputBox) return null;
+        try {
+          const r = inputBox.getBoundingClientRect();
+          return (r && r.width > 40 && r.height > 20) ? r : null;
+        } catch {
+          return null;
+        }
+      })();
+
+      // Signal 1: explicit browser-hole / sidecar / webview / aux-pane elements
+      try {
+        const els = document.querySelectorAll(
+          '[data-browser-hole]:not([data-browser-hole="false"]):not([data-browser-hole=""]), ' +
+          '[data-testid="sidecar-iframe-slot"][data-visible="true"], ' +
+          'webview, ' +
+          'iframe[src^="sidecar://"], ' +
+          '[data-testid*="aux-pane" i], ' +
+          '[data-testid*="browser-pane" i]'
+        );
+        for (const el of els) {
+          if (!el || isOwnHudNode(el)) continue;
+          if (inputBox && typeof el.contains === 'function' && el.contains(inputBox)) continue;
+          if (el.hasAttribute && el.hasAttribute('data-browser-hole')) {
+            const hv = String(el.getAttribute('data-browser-hole') || '').trim();
+            if (!hv || hv === 'false') continue;
+          }
+          if (!isSidePaneElVisible(el)) continue;
+          const r = el.getBoundingClientRect();
+          if (isSidePaneCandidateRect(r, vw, vh, ibRect)) {
+            const outerLeft = expandToOuterRightPaneLeft(el, r, vw, inputBox, ibRect);
+            if ((!ibRect || outerLeft >= ibRect.right - 24) && outerLeft < bestLeft) {
+              bestLeft = outerLeft;
+            }
+          }
+        }
+      } catch {}
+
+      // Signal 2: universal split-pane geometry anchored on agent-input-box's right-hand sibling
+      try {
+        if (inputBox && ibRect) {
+          let child = inputBox;
+          for (let i = 0; i < 16 && child && child.parentElement && child.parentElement !== document.documentElement; i++) {
+            const parent = child.parentElement;
+            const parentRect = parent.getBoundingClientRect();
+            const childRect = child.getBoundingClientRect();
+            if (parentRect && childRect && parentRect.right >= vw - 48 && childRect.right < vw - 160 && childRect.height >= vh * 0.45) {
+              const siblings = parent.children || [];
+              let foundSibling = false;
+              for (let j = 0; j < siblings.length; j++) {
+                const sib = siblings[j];
+                if (!sib || sib === child || isOwnHudNode(sib)) continue;
+                if (sib.getAttribute && (sib.getAttribute('data-visible') === 'false' || sib.getAttribute('aria-hidden') === 'true')) continue;
+                if (!isSidePaneElVisible(sib)) continue;
+                const sibRect = sib.getBoundingClientRect();
+                if (sibRect && sibRect.left >= childRect.right - 12 && isSidePaneCandidateRect(sibRect, vw, vh, ibRect)) {
+                  const paneEdge = childRect.right <= sibRect.left ? childRect.right : sibRect.left;
+                  if (paneEdge < bestLeft) bestLeft = paneEdge;
+                  foundSibling = true;
+                }
+              }
+              if (foundSibling) break;
+            }
+            if (parent === document.body) break;
+            child = parent;
+          }
+        }
+      } catch {}
+
+      // Signal 3: authoritative native Electron WebContentsView bounds from main process
+      try {
+        const ns = hud.nativeSidePane;
+        if (ns && ns.active && Number.isFinite(Number(ns.left))) {
+          const nativeOuterLeft = Math.max(120, Number(ns.left) - 8);
+          const nativeH = (Number(ns.bottom) > Number(ns.top)) ? (Number(ns.bottom) - Number(ns.top)) : vh;
+          const nativeRect = {
+            left: nativeOuterLeft,
+            right: vw,
+            width: vw - nativeOuterLeft,
+            height: nativeH
+          };
+          if (isSidePaneCandidateRect(nativeRect, vw, vh, ibRect) && nativeOuterLeft < bestLeft) {
+            bestLeft = nativeOuterLeft;
+          }
+        }
+      } catch {}
+
+      if (Number.isFinite(bestLeft) && bestLeft < vw - 160 && (!ibRect || bestLeft >= ibRect.right - 24)) {
+        return { active: true, left: Math.round(bestLeft), inset: Math.max(0, Math.round(vw - bestLeft)) };
+      }
+      return { active: false, left: vw, inset: 0 };
+    }
+
+    function getRightEdgeInset(vwArg, vhArg, sizeArg, sideInfoArg) {
+      const vw = Math.max(200, vwArg || window.innerWidth || 1280);
+      const vh = Math.max(200, vhArg || window.innerHeight || 800);
+      const sz = sizeArg || hud.prefs.size || 112;
+      const side = sideInfoArg || detectRightSidePane(vw, vh);
+      const scroll = getScrollbarInset();
+      if (side.active) {
+        return Math.min(side.inset + (scroll > 0 ? scroll : 4), Math.max(0, vw - sz));
+      }
+      return scroll;
+    }
+
+    function anchorToLeftTop(anchor, size, sideInfoArg) {
       const vw = Math.max(200, window.innerWidth || 1280);
       const vh = Math.max(200, window.innerHeight || 800);
       const a = anchor || { v: 2, hAnchor: 'right', hDist: 0, vAnchor: 'bottom', vDist: 0 };
@@ -1449,36 +2415,57 @@
       const maxTop = Math.max(0, vh - size);
       const hDist = Math.min(Math.max(0, Number(a.hDist) || 0), maxLeft);
       const vDist = Math.min(Math.max(0, Number(a.vDist) || 0), maxTop);
+      if (a.hAnchor === 'left') {
+        return {
+          left: hDist,
+          top: a.vAnchor === 'top' ? vDist : Math.max(0, vh - size - vDist)
+        };
+      }
+      const effHDist = Math.min(Math.max(hDist, getRightEdgeInset(vw, vh, size, sideInfoArg)), maxLeft);
       return {
-        left: a.hAnchor === 'left' ? hDist : Math.max(0, vw - size - hDist),
+        left: Math.max(0, vw - size - effHDist),
         top: a.vAnchor === 'top' ? vDist : Math.max(0, vh - size - vDist)
       };
     }
 
-    function updateOrientationClasses(left, top, size) {
+    function updateOrientationClasses(left, top, size, sideInfoArg) {
       const root = document.getElementById(IDS.petRoot);
       if (!root) return;
       const vw = Math.max(200, window.innerWidth || 1280);
       const vh = Math.max(200, window.innerHeight || 800);
+      const sideInfo = sideInfoArg || detectRightSidePane(vw, vh);
       const cx = left + size / 2;
       const cy = top + size / 2;
-      root.classList.toggle('is-left', cx < vw * 0.5);
+      const isDragging = root.classList.contains('is-dragging');
+      let isLeft;
+      if (!isDragging && sideInfo && sideInfo.active && hud.prefs.anchor && hud.prefs.anchor.hAnchor === 'right' && (left + size) >= 240) {
+        isLeft = false;
+      } else {
+        const effVw = (sideInfo && sideInfo.active) ? Math.max(size + 40, sideInfo.left) : vw;
+        isLeft = cx < effVw * 0.5;
+      }
+      root.classList.toggle('is-left', isLeft);
       root.classList.toggle('is-top', cy < vh * 0.42);
     }
 
-    function setPetLeftTop(left, top) {
+    function setPetLeftTop(left, top, opts) {
       const root = document.getElementById(IDS.petRoot);
       if (!root) return;
       const sz = hud.prefs.size || 112;
       const vw = Math.max(200, window.innerWidth || 1280);
       const vh = Math.max(200, window.innerHeight || 800);
-      const clampedL = Math.min(Math.max(0, Math.round(left)), Math.max(0, vw - sz));
+      const sideInfo = detectRightSidePane(vw, vh);
+      const allowOver = Boolean(opts && opts.allowOverSidePane);
+      const maxLeft = allowOver
+        ? Math.max(0, vw - sz)
+        : Math.max(0, vw - sz - getRightEdgeInset(vw, vh, sz, sideInfo));
+      const clampedL = Math.min(Math.max(0, Math.round(left)), maxLeft);
       const clampedT = Math.min(Math.max(0, Math.round(top)), Math.max(0, vh - sz));
       root.style.left = `${clampedL}px`;
       root.style.top = `${clampedT}px`;
       root.style.right = 'auto';
       root.style.bottom = 'auto';
-      updateOrientationClasses(clampedL, clampedT, sz);
+      updateOrientationClasses(clampedL, clampedT, sz, sideInfo);
       return { left: clampedL, top: clampedT };
     }
 
@@ -1487,10 +2474,16 @@
       if (!root) return;
       const sz = Math.max(64, Math.min(200, Number(hud.prefs.size) || 112));
       const bs = Math.max(0.65, Math.min(1.6, Number(hud.prefs.bubbleScale) || 1));
+      const bfs = Math.max(0.75, Math.min(1.6, Number(hud.prefs.bubbleFontScale) || 1));
       root.style.setProperty('--gn-size', `${sz}px`);
       root.style.setProperty('--gn-bubble-scale', String(bs));
+      root.style.setProperty('--gn-bubble-font-scale', String(bfs));
       root.style.opacity = String(Math.max(0.35, Math.min(1, Number(hud.prefs.opacity) ?? 1)));
-      const pos = anchorToLeftTop(hud.prefs.anchor, sz);
+      const vw = Math.max(200, window.innerWidth || 1280);
+      const vh = Math.max(200, window.innerHeight || 800);
+      const sideInfo = detectRightSidePane(vw, vh);
+      hud.lastSidePaneInset = sideInfo.inset;
+      const pos = anchorToLeftTop(hud.prefs.anchor, sz, sideInfo);
       setPetLeftTop(pos.left, pos.top);
     }
 
@@ -1499,9 +2492,281 @@
       return detectDomBusy() || Boolean(conv && conv.isThinking);
     }
 
+    function detectDomProjectName() {
+      const candidates = [
+        '[data-testid="project-header"]',
+        '[data-testid="project-selector-trigger"]'
+      ];
+      for (const sel of candidates) {
+        const el = findVisibleEl(sel);
+        const txt = el ? String(el.textContent || '').replace(/\s+/g, ' ').trim() : '';
+        if (txt && !/^(Select|Choose|Projects?|选择项目|切换项目)$/i.test(txt)) {
+          return txt.slice(0, 60);
+        }
+      }
+      const conv = hud.state && hud.state.conv;
+      if (conv && conv.projectName) return String(conv.projectName).trim();
+      if (conv && conv.title) return String(conv.title).trim();
+      const dt = typeof document.title === 'string' ? document.title.replace(/\s*[-—–|·]\s*Antigravity.*$/i, '').trim() : '';
+      return (dt && !/^Antigravity$/i.test(dt)) ? dt : '当前项目';
+    }
+
+    function detectDomPendingReview() {
+      const activeConvId = detectActiveConvId();
+      const convKey = activeConvId || 'win';
+      const convTitle = (hud.state && hud.state.conv && hud.state.conv.title) ? String(hud.state.conv.title).trim() : '';
+      const projName = detectDomProjectName();
+
+      const makeHit = (kind, label) => ({
+        key: `dom:${convKey}:${kind}`,
+        convId: activeConvId || '',
+        projectName: projName,
+        convTitle,
+        kind,
+        label,
+        source: 'dom',
+        extraCount: 0
+      });
+
+      if (findVisibleEl('[data-testid="inline-permission-card"]')) {
+        return makeHit('permission', '权限/命令待确认');
+      }
+      if (findVisibleEl('[data-testid="ask-question-header-text"], [data-testid="ask-question-option"]')) {
+        return makeHit('question', '提问等待主人回答');
+      }
+      if (findVisibleEl('[data-testid="subagent-approve"]')) {
+        return makeHit('permission', '子代理请求批准');
+      }
+      if (findVisibleEl('[data-testid="interaction-takeover-card"]')) {
+        return makeHit('review', '需要主人接管确认');
+      }
+      const inlineCards = queryVisibleAll('[data-testid="inline-card"]');
+      for (const card of inlineCards) {
+        if (findVisibleEl('[data-testid="inline-card-submit"], [data-testid="inline-card-next"]', card)) {
+          return makeHit('review', '审查需求待确认');
+        }
+      }
+      if (findVisibleEl('[data-testid="webview-prompt-card"], [data-testid="declared-permissions-modal"], [data-testid="computer-permissions-card"], [data-testid="external-link-confirm-modal"], [data-testid="toast-permission"]')) {
+        return makeHit('permission', '操作权限待确认');
+      }
+      const reviewContainers = queryVisibleAll('[data-testid="artifact-card"], [data-testid="bubble-artifact-card"], [data-testid="changed-files-card"]');
+      for (const box of reviewContainers) {
+        const btns = queryVisibleAll('button', box);
+        for (const btn of btns) {
+          const txt = String(btn.textContent || '').trim();
+          if (/^(Proceed|Approve|Allow|继续|批准|允许|确认)(\s*•.*)?$/i.test(txt)) {
+            return makeHit('review', '方案/改动待审查确认');
+          }
+        }
+      }
+      return null;
+    }
+
+    function isGraceSuppressed(item) {
+      if (!item) return false;
+      const now = Date.now();
+      for (const [k, exp] of hud.reviewClearGrace.entries()) {
+        if (exp <= now) hud.reviewClearGrace.delete(k);
+      }
+      if (item.key && (hud.reviewClearGrace.get(item.key) || 0) > now) return true;
+      if (item.convId && (hud.reviewClearGrace.get(`conv:${item.convId}`) || 0) > now) return true;
+      return false;
+    }
+
+    function resolveActiveReview() {
+      if (hud.prefs.reviewAlertEnabled === false) return null;
+      const activeConvId = detectActiveConvId();
+      const domHit = detectDomPendingReview();
+      const rpcList = (hud.state && Array.isArray(hud.state.waitingProjects)) ? hud.state.waitingProjects : [];
+
+      const byConv = new Map();
+      for (const raw of rpcList) {
+        if (!raw || !raw.convId) continue;
+        const item = {
+          key: raw.key || `${raw.convId}:${raw.stepIndex ?? 0}`,
+          convId: String(raw.convId).trim().toLowerCase(),
+          projectName: String(raw.projectName || raw.convTitle || '当前项目').trim(),
+          convTitle: String(raw.convTitle || '').trim(),
+          kind: raw.kind || 'review',
+          label: raw.label || '审查需求待确认',
+          source: 'rpc',
+          extraCount: 0
+        };
+        if (!isGraceSuppressed(item)) {
+          byConv.set(item.convId, item);
+        }
+      }
+
+      if (domHit && !isGraceSuppressed(domHit)) {
+        const domKeyId = domHit.convId || '__dom__';
+        const rpcExisting = domHit.convId ? byConv.get(domHit.convId) : null;
+        if (rpcExisting) {
+          byConv.set(domKeyId, {
+            ...rpcExisting,
+            kind: domHit.kind || rpcExisting.kind,
+            label: domHit.label || rpcExisting.label,
+            projectName: rpcExisting.projectName || domHit.projectName,
+            source: 'both'
+          });
+        } else {
+          byConv.set(domKeyId, domHit);
+        }
+      }
+
+      const uniqueConvs = Array.from(byConv.values());
+      if (uniqueConvs.length === 0) return null;
+
+      let chosen = null;
+      if (activeConvId && byConv.has(activeConvId)) {
+        chosen = byConv.get(activeConvId);
+      } else if (byConv.has('__dom__')) {
+        chosen = byConv.get('__dom__');
+      } else {
+        chosen = uniqueConvs[0];
+      }
+
+      return {
+        ...chosen,
+        extraCount: Math.max(0, uniqueConvs.length - 1),
+        _allKeys: uniqueConvs.map((x) => x.key),
+        _allConvTags: uniqueConvs.filter((x) => x.convId).map((x) => `conv:${x.convId}`)
+      };
+    }
+
+    function clearReviewBubbleTimer() {
+      if (hud.reviewBubbleTimer) {
+        clearTimeout(hud.reviewBubbleTimer);
+        hud.reviewBubbleTimer = null;
+      }
+    }
+
+    function syncReviewAlertState() {
+      const root = document.getElementById(IDS.petRoot);
+      const next = resolveActiveReview();
+      const prev = hud.activeReview;
+      hud.activeReview = next;
+
+      if (!next) {
+        clearReviewBubbleTimer();
+        hud.alertedReviewKeys.clear();
+        hud.dismissedReviewKeys.clear();
+        if (root) root.classList.remove('is-review-alert');
+        if (hud.bubbleStage === 4) {
+          hud.bubbleStage = 0;
+          renderThoughtBubbleContent(false);
+        }
+        return false;
+      }
+
+      // Prune alerted keys for conversations no longer waiting so a future confirmation re-alerts
+      const liveSet = new Set([...(next._allKeys || []), ...(next._allConvTags || [])]);
+      for (const k of Array.from(hud.alertedReviewKeys)) {
+        if (!liveSet.has(k)) {
+          hud.alertedReviewKeys.delete(k);
+        }
+      }
+
+      if (root) root.classList.add('is-review-alert');
+
+      const convTag = next.convId ? `conv:${next.convId}` : '';
+      const alreadyAlerted = hud.alertedReviewKeys.has(next.key) || (convTag && hud.alertedReviewKeys.has(convTag));
+      const isDismissed = hud.dismissedReviewKeys.has(next.key) || (convTag && hud.dismissedReviewKeys.has(convTag));
+
+      if (!alreadyAlerted) {
+        hud.alertedReviewKeys.add(next.key);
+        if (convTag) hud.alertedReviewKeys.add(convTag);
+        clearTurnBubbleTimer();
+        clearReviewBubbleTimer();
+        clearPokeBubbleTimer();
+        hud.turnSummary = null;
+        if (hud.panelMode !== 'settings') {
+          hud.bubbleStage = 4;
+          renderThoughtBubbleContent(false);
+          const autoKey = next.key;
+          const autoConvTag = convTag;
+          hud.reviewBubbleTimer = setTimeout(() => {
+            hud.reviewBubbleTimer = null;
+            if (autoKey) hud.dismissedReviewKeys.add(autoKey);
+            if (autoConvTag) hud.dismissedReviewKeys.add(autoConvTag);
+            if (hud.bubbleStage === 4) {
+              hud.bubbleStage = 0;
+              renderThoughtBubbleContent(false);
+            }
+          }, REVIEW_BUBBLE_AUTO_HIDE_MS);
+        }
+        playReviewAlertSound();
+        if (root && typeof root.getBoundingClientRect === 'function') {
+          const rect = root.getBoundingClientRect();
+          spawnParticles(rect.left + (rect.width || 112) * 0.48, rect.top + (rect.height || 112) * 0.25, true);
+        }
+      } else if (hud.bubbleStage === 4 && !isDismissed) {
+        renderThoughtBubbleContent(false);
+      }
+
+      return !prev || prev.key !== next.key || prev.projectName !== next.projectName || prev.extraCount !== next.extraCount;
+    }
+
+    function markActiveReviewConfirmed() {
+      if (!hud.activeReview) return;
+      clearReviewBubbleTimer();
+      const now = Date.now();
+      const exp = now + 2500;
+      const curConvId = detectActiveConvId();
+      if (hud.activeReview.key) hud.reviewClearGrace.set(hud.activeReview.key, exp);
+      const targetConv = hud.activeReview.convId || curConvId;
+      if (targetConv) {
+        hud.reviewClearGrace.set(`conv:${targetConv}`, exp);
+        hud.reviewClearGrace.set(`dom:${targetConv}:${hud.activeReview.kind || 'review'}`, exp);
+      } else {
+        hud.reviewClearGrace.set(`dom:win:${hud.activeReview.kind || 'review'}`, exp);
+      }
+
+      const belongsToCurrent = !hud.activeReview.convId || !curConvId || hud.activeReview.convId === curConvId;
+      if (belongsToCurrent) {
+        hud.activeReview = null;
+        const root = document.getElementById(IDS.petRoot);
+        if (root) root.classList.remove('is-review-alert');
+        if (hud.bubbleStage === 4) {
+          hud.bubbleStage = 0;
+          renderThoughtBubbleContent(false);
+        }
+      }
+      syncReviewAlertState();
+      syncThinkingTransition();
+      updatePetPoseDom();
+      setTimeout(() => {
+        refreshTelemetry(true);
+      }, 450);
+    }
+
+    function isConfirmControlTarget(target) {
+      if (!target || typeof target.closest !== 'function') return false;
+      if (target.closest(
+        '[data-testid="inline-permission-allow"], [data-testid="inline-permission-deny"], ' +
+        '[data-testid="inline-card-submit"], [data-testid="inline-card-skip"], ' +
+        '[data-testid="subagent-approve"], [data-testid="subagent-deny"], ' +
+        '[data-testid="interaction-continue-button"], [data-testid="interaction-skip-button"], ' +
+        '[data-testid="ask-question-option"], [data-testid="ask-question-dismiss-button"], ' +
+        '[data-testid="webview-prompt-ok"], [data-testid="webview-prompt-cancel"], ' +
+        '[data-testid="declared-permissions-confirm"], [data-testid="computer-permissions-continue"], ' +
+        '[data-testid="external-link-confirm-open"], [data-testid="external-link-confirm-cancel"]'
+      )) {
+        return true;
+      }
+      const btn = target.closest('button');
+      if (btn && typeof btn.closest === 'function' && btn.closest('[data-testid="artifact-card"], [data-testid="bubble-artifact-card"], [data-testid="changed-files-card"]')) {
+        const txt = String(btn.textContent || '').trim();
+        if (/^(Proceed|Approve|Allow|Reject|Deny|Skip|继续|批准|允许|拒绝|跳过|确认)(\s*•.*)?$/i.test(txt)) {
+          return true;
+        }
+      }
+      return false;
+    }
+
     function computePetPose() {
       const now = Date.now();
       if (now < hud.pokeUntil) return 'xd';
+      if (hud.activeReview && hud.prefs.reviewAlertEnabled !== false) return 'wait';
       if (now < hud.celebrateUntil) return 'grin';
       if (isThinkingNow()) return 'eat';
       return 'idle';
@@ -1512,6 +2777,37 @@
         clearTimeout(hud.turnBubbleTimer);
         hud.turnBubbleTimer = null;
       }
+    }
+
+    function clearPokeBubbleTimer() {
+      if (hud.pokeBubbleTimer) {
+        clearTimeout(hud.pokeBubbleTimer);
+        hud.pokeBubbleTimer = null;
+      }
+    }
+
+    function clearBubbleFadeTimer() {
+      if (hud.bubbleFadeTimer) {
+        clearTimeout(hud.bubbleFadeTimer);
+        hud.bubbleFadeTimer = null;
+      }
+    }
+
+    function schedulePokeBubbleAutoHide() {
+      clearPokeBubbleTimer();
+      const rawSec = Number(hud.prefs.bubbleAutoHideSec);
+      const autoSec = Number.isFinite(rawSec) ? rawSec : 8;
+      if (autoSec <= 0 || hud.bubbleHovered) return;
+      if (hud.bubbleStage !== 1 && hud.bubbleStage !== 2) return;
+      hud.pokeBubbleTimer = setTimeout(() => {
+        hud.pokeBubbleTimer = null;
+        if (hud.bubbleHovered) return;
+        if (hud.bubbleStage === 1 || hud.bubbleStage === 2) {
+          hud.bubbleStage = 0;
+          hud.currentDialogue = '';
+          renderThoughtBubbleContent(false);
+        }
+      }, autoSec * 1000);
     }
 
     function captureTurnBaseline() {
@@ -1537,12 +2833,12 @@
       };
     }
 
-    function showTurnCompletionBubble(summary) {
+    function scheduleTurnBubbleAutoHide() {
       clearTurnBubbleTimer();
-      hud.turnSummary = summary;
-      hud.bubbleStage = 3;
-      hud.currentDialogue = '';
-      renderThoughtBubbleContent(false);
+      const rawSec = Number(hud.prefs.turnCostAutoHideSec);
+      const turnSec = Number.isFinite(rawSec) ? (rawSec <= 0 ? 0 : Math.min(60, Math.round(rawSec))) : 10;
+      if (turnSec <= 0) return;
+      if (hud.bubbleStage !== 3) return;
       hud.turnBubbleTimer = setTimeout(() => {
         hud.turnBubbleTimer = null;
         if (hud.bubbleStage === 3) {
@@ -1550,30 +2846,44 @@
           hud.turnSummary = null;
           renderThoughtBubbleContent(false);
         }
-      }, 10000);
+      }, turnSec * 1000);
+    }
+
+    function showTurnCompletionBubble(summary) {
+      if (hud.activeReview || hud.bubbleStage === 4) return;
+      clearTurnBubbleTimer();
+      clearReviewBubbleTimer();
+      clearPokeBubbleTimer();
+      hud.turnSummary = summary;
+      hud.bubbleStage = 3;
+      hud.currentDialogue = '';
+      renderThoughtBubbleContent(false);
+      scheduleTurnBubbleAutoHide();
     }
 
     function scheduleTurnCompletionSummary() {
       const base = hud.turnBaseline;
       hud.turnBaseline = null;
-      if (hud.prefs.turnCostBubble === false) return;
       if (!base) return;
       const targetConvId = base.convId || detectActiveConvId();
       if (hud.turnEndTimer) clearTimeout(hud.turnEndTimer);
       hud.turnEndTimer = setTimeout(async () => {
         hud.turnEndTimer = null;
         if (isThinkingNow()) return;
-        if (targetConvId && detectActiveConvId() !== targetConvId) return;
+        const stillOnSameConv = !targetConvId || detectActiveConvId() === targetConvId;
         try {
           const data = await ipcRenderer.invoke('neko-hud:get-state', targetConvId, 'turn-end');
           if (isThinkingNow()) return;
-          if (targetConvId && detectActiveConvId() !== targetConvId) return;
           if (data && data.ok) {
             if (!targetConvId) data.conv = null;
-            hud.state = data;
-            ensureStatsBar();
-            if (hud.modalOpen) renderObserverModal();
-            if (hud.panelMode === 'card') renderTelemetryCard();
+            if (stillOnSameConv) {
+              hud.state = data;
+              ensureStatsBar();
+              if (hud.modalOpen) renderObserverModal();
+              if (hud.dailyModalOpen) loadDailyTokensData(true);
+              if (hud.panelMode === 'card') renderTelemetryCard();
+              else if (hud.panelMode === 'daily') loadDailyHeatmapData(true);
+            }
           }
         } catch {}
 
@@ -1589,44 +2899,64 @@
         const after5Used = mFiveH
           ? (typeof mFiveH.usedPct === 'number'
               ? mFiveH.usedPct
-              : (typeof mFiveH.remainingPct === 'number' ? Math.round((100 - mFiveH.remainingPct) * 10) / 10 : null))
+              : (typeof mFiveH.remainingPct === 'number' ? Math.round((100 - mFiveH.remainingPct) * 100) / 100 : null))
           : null;
         const afterWeekUsed = mWeekly
           ? (typeof mWeekly.usedPct === 'number'
               ? mWeekly.usedPct
-              : (typeof mWeekly.remainingPct === 'number' ? Math.round((100 - mWeekly.remainingPct) * 10) / 10 : null))
+              : (typeof mWeekly.remainingPct === 'number' ? Math.round((100 - mWeekly.remainingPct) * 100) / 100 : null))
           : null;
 
         const delta5h = (base.quota5hUsed !== null && after5Used !== null)
-          ? Math.max(0, Math.round((after5Used - base.quota5hUsed) * 10) / 10)
+          ? Math.max(0, Math.round((after5Used - base.quota5hUsed) * 100) / 100)
           : null;
         const deltaWeek = (base.quotaWeekUsed !== null && afterWeekUsed !== null)
-          ? Math.max(0, Math.round((afterWeekUsed - base.quotaWeekUsed) * 10) / 10)
+          ? Math.max(0, Math.round((afterWeekUsed - base.quotaWeekUsed) * 100) / 100)
           : null;
         const afterTotTok = conv ? (Number(conv.totalTokens) || 0) : base.totalTokens;
         const deltaTokens = Math.max(0, afterTotTok - (base.totalTokens || 0));
 
-        showTurnCompletionBubble({
-          groupShort: matchedGrp ? String(matchedGrp.label || 'Gemini').replace(/\s*models?\s*/gi, '').trim() : 'Gemini',
-          delta5h,
-          deltaWeek,
-          rem5h: mFiveH && typeof mFiveH.remainingPct === 'number' ? mFiveH.remainingPct : null,
-          remWeek: mWeekly && typeof mWeekly.remainingPct === 'number' ? mWeekly.remainingPct : null,
-          deltaTokens,
-          ctxPct: conv && conv.contextPct !== null && conv.contextPct !== undefined ? conv.contextPct : null
-        });
+        if (targetConvId && (delta5h !== null || deltaWeek !== null || deltaTokens > 0)) {
+          ipcRenderer.invoke('neko-hud:record-turn-quota', {
+            convId: targetConvId,
+            delta5h,
+            deltaWeek,
+            deltaTokens,
+            model: matchedGrp ? String(matchedGrp.label || 'Gemini') : 'Gemini',
+            at: Date.now()
+          }).catch(() => {});
+        }
+
+        if (hud.prefs.turnCostBubble !== false) {
+          showTurnCompletionBubble({
+            groupShort: matchedGrp ? String(matchedGrp.label || 'Gemini').replace(/\s*models?\s*/gi, '').trim() : 'Gemini',
+            delta5h,
+            deltaWeek,
+            rem5h: mFiveH && typeof mFiveH.remainingPct === 'number' ? mFiveH.remainingPct : null,
+            remWeek: mWeekly && typeof mWeekly.remainingPct === 'number' ? mWeekly.remainingPct : null,
+            deltaTokens,
+            ctxPct: conv && conv.contextPct !== null && conv.contextPct !== undefined ? conv.contextPct : null
+          });
+        }
       }, 360);
     }
 
     function syncThinkingTransition() {
       const thinking = isThinkingNow();
+      const curConvId = detectActiveConvId();
       if (!hud.wasThinking && thinking) {
         if (hud.turnEndTimer) {
           clearTimeout(hud.turnEndTimer);
           hud.turnEndTimer = null;
         }
-        captureTurnBaseline();
+        if (!hud.turnBaseline || (hud.turnBaseline.convId || '') !== (curConvId || '')) {
+          captureTurnBaseline();
+        }
       } else if (hud.wasThinking && !thinking) {
+        if (hud.activeReview && (!hud.activeReview.convId || hud.activeReview.convId === curConvId)) {
+          hud.wasThinking = false;
+          return;
+        }
         if (hud.prefs.completionEasterEgg !== false) {
           triggerCelebrate(2400);
           playCompletionSound();
@@ -1704,31 +3034,99 @@
       const root = document.getElementById(IDS.petRoot);
       if (!root) return;
       root.classList.toggle('is-bubble-open', hud.bubbleStage > 0);
-      if (hud.bubbleStage === 0) return;
-
+      root.classList.toggle('is-bubble-passthrough', hud.bubbleStage === 4);
       const hit = root.querySelector('.gn-thought-hit');
+      if (hud.bubbleStage === 0) {
+        clearBubbleFadeTimer();
+        if (hit) hit.classList.remove('is-fading');
+        return;
+      }
       if (!hit) return;
 
       const buildInner = () => {
         const { conv, activeGrp, fiveH, weekly } = getQuotaMetrics();
         if (hud.bubbleStage === 1) {
           const grpShort = activeGrp ? String(activeGrp.label || 'Gemini').replace(/\s*models?\s*/gi, '').trim() : 'Gemini';
-          const rem5 = fiveH && typeof fiveH.remainingPct === 'number' ? fiveH.remainingPct : null;
-          const remCol = rem5 !== null ? pctColor(rem5, true, 'light') : '#3b4b8c';
-          const heroStr = rem5 !== null ? `剩 ${rem5}%` : (conv && conv.contextPct !== null ? `${conv.contextPct}%` : '同步中…');
-          const reset5 = fiveH ? fmtResetCompact(fiveH.resetMs || fiveH.resetAtIso || fiveH.resetAtMs) : '';
-          const weekStr = weekly && typeof weekly.remainingPct === 'number' ? `周剩 ${weekly.remainingPct}%` : '';
-          const ctxStr = conv
-            ? `上下文 ${conv.contextPct ?? '?'}% (${fmtTok(conv.contextTokens)}/${conv.contextMaxTokens ? fmtTok(conv.contextMaxTokens) : '?'})`
-            : '暂无活跃对话';
-          const tokStr = conv ? `已用 ${fmtTok(conv.totalTokens)} tok` : (reset5 ? `${reset5} 重置` : '');
-          const subLine1 = [weekStr, reset5 ? `${reset5}重置` : ''].filter(Boolean).join(' · ');
-          const subLine2 = [ctxStr, tokStr].filter(Boolean).join(' · ');
+          if (hud.prefs.bubbleStyle !== 'bars') {
+            const rem5 = fiveH && typeof fiveH.remainingPct === 'number' ? Math.max(0, Math.min(100, fiveH.remainingPct)) : null;
+            const remWeek = weekly && typeof weekly.remainingPct === 'number' ? Math.max(0, Math.min(100, weekly.remainingPct)) : null;
+            let heroGrad = 'linear-gradient(135deg, #4338ca, #6366f1)';
+            let heroGlow = 'rgba(99, 102, 241, 0.22)';
+            let heroSolid = '#4338ca';
+            if (rem5 !== null) {
+              if (rem5 <= 15) {
+                heroGrad = 'linear-gradient(135deg, #dc2626, #f43f5e)';
+                heroGlow = 'rgba(239, 68, 68, 0.26)';
+                heroSolid = '#dc2626';
+              } else if (rem5 <= 35) {
+                heroGrad = 'linear-gradient(135deg, #d97706, #f59e0b)';
+                heroGlow = 'rgba(245, 158, 11, 0.26)';
+                heroSolid = '#d97706';
+              } else {
+                heroGrad = 'linear-gradient(135deg, #059669, #10b981 55%, #0d9488)';
+                heroGlow = 'rgba(16, 185, 129, 0.25)';
+                heroSolid = '#059669';
+              }
+            }
+            const heroHtml = rem5 !== null
+              ? `<div class="gn-th-q-hero" style="color:${heroSolid};--gn-hero-grad:${heroGrad};--gn-hero-glow:${heroGlow};"><span class="gn-th-q-prefix">剩</span><span class="gn-th-q-num">${esc(rem5)}</span><span class="gn-th-q-unit">%</span></div>`
+              : `<div class="gn-th-q-hero" style="color:${heroSolid};--gn-hero-grad:${heroGrad};--gn-hero-glow:${heroGlow};"><span class="gn-th-q-num" style="font-size:calc(20px * var(--gn-bubble-scale, 1) * var(--gn-bubble-font-scale, 1));">${esc(conv && conv.contextPct !== null ? `${conv.contextPct}%` : '同步中…')}</span></div>`;
+            const barHtml = rem5 !== null
+              ? `<div class="gn-th-q-bar"><div class="gn-th-q-bar-fill" style="width:${rem5}%;background:${heroGrad};"></div></div>`
+              : '';
+            const weekCol = remWeek !== null ? pctColor(remWeek, true) : '#94a3b8';
+            const weekHtml = remWeek !== null
+              ? `<div class="gn-th-q-week"><span class="gn-th-q-dot" style="background:${weekCol};box-shadow:0 0 6px ${weekCol};"></span><span>周剩余</span><span class="gn-th-q-week-val">${esc(remWeek)}%</span></div>`
+              : '';
+            return `
+              <div class="gn-th-quota-card">
+                <div class="gn-th-q-eyebrow"><span class="gn-th-q-star">${gnIcon('sparkles', 12)}</span><span>${esc(grpShort)} 5h 额度</span></div>
+                ${heroHtml}
+                ${barHtml}
+                ${weekHtml}
+              </div>
+            `;
+          }
+
+          const rem5 = fiveH && typeof fiveH.remainingPct === 'number' ? Math.max(0, Math.min(100, fiveH.remainingPct)) : null;
+          const remWeek = weekly && typeof weekly.remainingPct === 'number' ? Math.max(0, Math.min(100, weekly.remainingPct)) : null;
+          const ctxPct = conv && typeof conv.contextPct === 'number' ? Math.max(0, Math.min(100, conv.contextPct)) : null;
+          const reset5Compact = fiveH ? fmtResetCompact(fiveH.resetMs || fiveH.resetAtIso || fiveH.resetAtMs) : '';
+          const resetWeekCompact = weekly ? fmtResetCompact(weekly.resetMs || weekly.resetAtIso || weekly.resetAtMs) : '';
+
+          const renderBarRow = (label, pct, rightText, fillCol) => {
+            const w = pct !== null ? pct : 0;
+            return `
+              <div class="gn-th-bar-row">
+                <div class="gn-th-bar-meta">
+                  <span>${esc(label)}</span>
+                  <span style="color:#000000;">${esc(rightText)}</span>
+                </div>
+                <div class="gn-th-bar-track">
+                  <div class="gn-th-bar-fill" style="width:${w}%;background:${fillCol};"></div>
+                </div>
+              </div>
+            `;
+          };
+
+          const col5h = rem5 !== null ? pctColor(rem5, true) : '#94a3b8';
+          const text5h = rem5 !== null ? `剩 ${rem5}%${reset5Compact ? ` · ${reset5Compact}` : ''}` : '同步中…';
+          const colWeek = remWeek !== null ? pctColor(remWeek, true) : '#94a3b8';
+          const textWeek = remWeek !== null ? `剩 ${remWeek}%${resetWeekCompact ? ` · ${resetWeekCompact}` : ''}` : '--';
+          const colCtx = ctxPct === null ? '#94a3b8' : (ctxPct >= 80 ? '#ef4444' : (ctxPct >= 55 ? '#f59e0b' : '#3b82f6'));
+          const textCtx = conv && ctxPct !== null
+            ? `${ctxPct}% (${fmtTok(conv.contextTokens)}/${conv.contextMaxTokens ? fmtTok(conv.contextMaxTokens) : '?'})`
+            : '暂无对话';
+          const tokStr = conv ? `已用 ${fmtTok(conv.totalTokens)} tok` : '已用 -- tok';
+          const tokOpacity = conv ? '1' : '0.45';
+
           return `
-            <div class="gn-th-label">${esc(grpShort)} 5h 额度</div>
-            <div class="gn-th-hero" style="color:${remCol};">${esc(heroStr)}</div>
-            ${subLine1 ? `<div class="gn-th-sub">${esc(subLine1)}</div>` : ''}
-            <div class="gn-th-sub">${esc(subLine2)}</div>
+            <div class="gn-th-bars">
+              ${renderBarRow('5h 额度', rem5, text5h, col5h)}
+              ${renderBarRow('周额度', remWeek, textWeek, colWeek)}
+              ${renderBarRow('上下文', ctxPct, textCtx, colCtx)}
+            </div>
+            <div class="gn-th-hint" style="color:#000000;opacity:${tokOpacity};margin-top:calc(2px * var(--gn-bubble-scale, 1));font-size:calc(9.5px * var(--gn-bubble-scale, 1) * var(--gn-bubble-font-scale, 1));line-height:1.1;min-height:calc(11px * var(--gn-bubble-scale, 1) * var(--gn-bubble-font-scale, 1));">${esc(tokStr)}</div>
           `;
         }
         if (hud.bubbleStage === 3 && hud.turnSummary) {
@@ -1748,12 +3146,30 @@
           const tokParts = [];
           if (ts.deltaTokens > 0) tokParts.push(`本轮 +${fmtTok(ts.deltaTokens)} tok`);
           if (ts.ctxPct !== null) tokParts.push(`上下文 ${ts.ctxPct}%`);
+          const rawTurnSec = Number(hud.prefs.turnCostAutoHideSec);
+          const turnSec = Number.isFinite(rawTurnSec) ? (rawTurnSec <= 0 ? 0 : Math.min(60, Math.round(rawTurnSec))) : 10;
+          const turnHint = turnSec <= 0 ? '手动点击关闭' : `${turnSec}秒后自动关闭 · 点击关闭`;
           return `
             <div class="gn-th-label">对话完成 · ${esc(ts.groupShort)}</div>
             <div class="gn-th-hero" style="color:${heroCol};">${esc(heroText)}</div>
             ${remParts.length ? `<div class="gn-th-sub">${esc(remParts.join(' · '))}</div>` : ''}
             ${tokParts.length ? `<div class="gn-th-sub">${esc(tokParts.join(' · '))}</div>` : ''}
-            <div class="gn-th-hint">10s 自动收起 · 点击关闭</div>
+            <div class="gn-th-hint">${esc(turnHint)}</div>
+          `;
+        }
+        if (hud.bubbleStage === 4 && hud.activeReview) {
+          const r = hud.activeReview;
+          const headText = r.extraCount > 0 ? `待确认 (${r.extraCount + 1}个项目)` : '审查确认提醒';
+          const detailParts = [r.label || '审查需求待确认'];
+          if (r.convTitle && r.convTitle !== r.projectName) {
+            detailParts.push(r.convTitle.slice(0, 18));
+          }
+          return `
+            <div class="gn-th-label" style="color:#d97706;">${esc(headText)}</div>
+            <div class="gn-th-proj" title="${esc(r.projectName)}">【${esc(r.projectName || '当前项目')}】</div>
+            <div class="gn-th-sub" style="color:#1e293b;font-weight:800;">请求主人确认啦！</div>
+            <div class="gn-th-sub">${esc(detailParts.join(' · '))}</div>
+            <div class="gn-th-hint">4秒后自动收起 · 不遮挡点击</div>
           `;
         }
         const text = hud.currentDialogue || pickRandomDialogue();
@@ -1764,16 +3180,16 @@
       };
 
       const nextHtml = buildInner();
-      if (withFade) {
-        hit.classList.add('is-fading');
-        setTimeout(() => {
-          hit.__gnHtml = nextHtml;
-          hit.innerHTML = nextHtml;
-          hit.classList.remove('is-fading');
-        }, 140);
-      } else if (hit.__gnHtml !== nextHtml) {
+      clearBubbleFadeTimer();
+      hit.classList.remove('is-fading');
+      if (hit.__gnHtml !== nextHtml) {
         hit.__gnHtml = nextHtml;
         hit.innerHTML = nextHtml;
+        if (withFade) {
+          hit.classList.add('is-fading');
+          void hit.offsetWidth;
+          hit.classList.remove('is-fading');
+        }
       }
     }
 
@@ -1831,28 +3247,50 @@
       const py = e && Number.isFinite(e.clientY) ? e.clientY : (rect ? rect.top + rect.height * 0.3 : window.innerHeight - 90);
       spawnParticles(px, py, isCombo);
 
-      // Left-click character opens Stage 1 Bubble (Quota + Context/Tokens) and closes right-click panel
+      // Left-click character cycles: Closed/Alert/TurnEnd -> Stage 1 (Quota) -> Stage 2 (Dialogue) -> Closed
       clearTurnBubbleTimer();
+      clearReviewBubbleTimer();
+      clearPokeBubbleTimer();
       hud.turnSummary = null;
       if (hud.panelMode) {
         hud.panelMode = '';
         syncPanelVisibility();
       }
-      const wasOpen = hud.bubbleStage > 0;
-      hud.bubbleStage = 1;
-      hud.currentDialogue = '';
-      updatePetPoseDom();
-      renderThoughtBubbleContent(wasOpen);
-      refreshTelemetry(true);
+      if (hud.bubbleStage === 1) {
+        hud.bubbleStage = 2;
+        hud.currentDialogue = pickRandomDialogue();
+        updatePetPoseDom();
+        renderThoughtBubbleContent(true);
+        schedulePokeBubbleAutoHide();
+      } else if (hud.bubbleStage === 2) {
+        hud.bubbleStage = 0;
+        hud.currentDialogue = '';
+        updatePetPoseDom();
+        renderThoughtBubbleContent(false);
+      } else {
+        const wasOpen = hud.bubbleStage > 0;
+        hud.bubbleStage = 1;
+        hud.currentDialogue = '';
+        updatePetPoseDom();
+        renderThoughtBubbleContent(wasOpen);
+        schedulePokeBubbleAutoHide();
+        refreshTelemetry(true);
+      }
     }
 
     function handleBubbleLeftClick(e) {
       e.stopPropagation();
+      if (hud.bubbleStage === 4) {
+        return;
+      }
       clearTurnBubbleTimer();
+      clearReviewBubbleTimer();
+      clearPokeBubbleTimer();
       if (hud.bubbleStage === 1) {
         hud.bubbleStage = 2;
         hud.currentDialogue = pickRandomDialogue();
         renderThoughtBubbleContent(true);
+        schedulePokeBubbleAutoHide();
       } else {
         hud.bubbleStage = 0;
         hud.currentDialogue = '';
@@ -1869,6 +3307,8 @@
         renderTelemetryCard();
       } else if (hud.panelMode === 'settings') {
         renderSettingsPanel();
+      } else if (hud.panelMode === 'daily') {
+        renderDailyHeatmapPanel();
       }
       renderThoughtBubbleContent(false);
     }
@@ -1882,15 +3322,19 @@
       const conv = hud.state && hud.state.conv;
       const quota = hud.state && hud.state.quota;
       const planName = (hud.state && hud.state.plan && hud.state.plan.planName) || '';
+      const activeEmail = (hud.state && hud.state.plan && hud.state.plan.email) || '';
+      const otherAccounts = getOtherRememberedAccounts();
       const groups = (quota && Array.isArray(quota.groups)) ? quota.groups : [];
       const pose = computePetPose();
-      const poseInfo = pose === 'eat'
-        ? { cls: 'is-eat', txt: '吃大米思考中…' }
-        : (pose === 'xd'
-            ? { cls: 'is-xd', txt: '被戳啦 ><' }
-            : (pose === 'grin'
-                ? { cls: 'is-grin', txt: '呲牙得意中' }
-                : { cls: '', txt: '待机中' }));
+      const poseInfo = pose === 'wait'
+        ? { cls: 'is-wait', txt: '请求主人确认中…' }
+        : (pose === 'eat'
+            ? { cls: 'is-eat', txt: '吃大米思考中…' }
+            : (pose === 'xd'
+                ? { cls: 'is-xd', txt: '被戳啦 ><' }
+                : (pose === 'grin'
+                    ? { cls: 'is-grin', txt: '呲牙得意中' }
+                    : { cls: '', txt: '待机中' })));
 
       const ctxTok = conv ? (conv.contextTokens || 0) : 0;
       const ctxMax = conv ? (conv.contextMaxTokens || 0) : 0;
@@ -1915,18 +3359,21 @@
           if (idx === 0) {
             return `
               <div style="margin-bottom:6px;">
-                <div style="font-size:11px;font-weight:700;margin-bottom:4px;display:flex;justify-content:space-between;">
+                <div style="font-size:11px;font-weight:700;margin-bottom:4px;display:flex;justify-content:space-between;gap:6px;">
                   <span>${esc(shortLbl)}</span>
-                  ${planName ? `<span style="font-size:10px;opacity:.7;">${esc(planName)}</span>` : ''}
+                  ${planName ? `<span style="font-size:10px;opacity:.7;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(activeEmail)}">${esc(planName)}</span>` : (activeEmail ? `<span style="font-size:10px;opacity:.65;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(activeEmail)}">${esc(activeEmail)}</span>` : '')}
                 </div>
                 ${buckets.map((b) => {
                   const rem = typeof b.remainingPct === 'number' ? b.remainingPct : 0;
                   const col = pctColor(rem, true);
                   const reset = fmtResetCountdown(b.resetMs || b.resetAtIso || b.resetAtMs);
+                  const winText = b.windowLabel === '5-hour'
+                    ? '5h 额度'
+                    : (b.windowLabel === 'Weekly' ? '周额度' : (b.windowLabel || 'Quota'));
                   return `
                     <div class="gn-bar-row" style="margin-bottom:4px;">
                       <div class="gn-bar-meta">
-                        <span>${esc(b.windowLabel || '额度')}</span>
+                        <span>${esc(winText)}</span>
                         <span class="gn-mono" style="color:${col};font-weight:700;">剩 ${rem}%${reset ? ` · ${esc(reset)}` : ''}</span>
                       </div>
                       <div class="gn-bar-track"><div class="gn-bar-fill" style="width:${Math.max(2, rem)}%;background:${col};"></div></div>
@@ -1937,7 +3384,8 @@
           const summaryBits = buckets.map((b) => {
             const rem = typeof b.remainingPct === 'number' ? b.remainingPct : 0;
             const col = pctColor(rem, true);
-            return `<span class="gn-mono" style="color:${col};">${esc(b.windowLabel)} ${rem}%</span>`;
+            const shortWin = b.windowLabel === '5-hour' ? '5h' : (b.windowLabel === 'Weekly' ? '周' : b.windowLabel);
+            return `<span class="gn-mono" style="color:${col};">${esc(shortWin)} ${rem}%</span>`;
           }).join(' · ');
           return `
             <div style="display:flex;justify-content:space-between;align-items:center;font-size:10.5px;padding:2px 0;opacity:.88;">
@@ -1966,13 +3414,13 @@
               ${conv ? `${fmtTok(ctxTok)} / ${ctxMax ? fmtTok(ctxMax) : '?'} (${ctxPct}%)` : '暂无活跃对话'}
             </span>
           </div>
-          <div class="gn-bar-track" style="height:7px;">
+          <div class="gn-bar-track" style="height:4px;">
             <div class="gn-bar-fill" style="width:${conv ? Math.max(2, ctxPct) : 0}%;background:${ctxCol};"></div>
           </div>
           ${conv ? `
             <div class="gn-sub-breakdown">
               ${srvGroups.slice(0, 3).map((g) => `<span>${esc(g.name.replace('System Prompt', '系统').replace('Chat Messages', '对话').replace('Tools', '工具'))}: ${fmtTok(g.numTokens)}</span>`).join('')}
-              ${conv.compactions > 0 ? `<span style="color:#f59e0b;font-weight:700;">压缩 ${conv.compactions}次</span>` : ''}
+              ${conv.compactions > 0 ? `<span style="color:#f59e0b;font-weight:600;">压缩 ${conv.compactions}次</span>` : ''}
             </div>
           ` : ''}
         </div>
@@ -1980,7 +3428,7 @@
         <div class="gn-card-sec">
           <div class="gn-card-sec-title">
             <span class="gn-ico-label">${gnIcon('bar-chart-3', 13)}<span>本对话已使用 Token</span></span>
-            <span class="gn-mono">${conv ? `${conv.rounds || 0}轮 ${conv.steps || 0}步${conv.tokPerSec > 0 ? ` · ${conv.tokPerSec} tok/s` : ''}` : '新对话'}</span>
+            <span class="gn-mono" title="${conv ? esc([conv.ttftMs > 0 ? `TTFT ${(conv.ttftMs / 1000).toFixed(1)}s` : '', conv.effectiveTokPerSec > 0 ? `含首字综合 ${conv.effectiveTokPerSec} tok/s` : ''].filter(Boolean).join(' · ')) : ''}">${conv ? `${conv.rounds || 0}轮 ${conv.steps || 0}步${conv.tokPerSec > 0 ? ` · ${conv.tokPerSec} tok/s` : ''}` : '新对话'}</span>
           </div>
           ${conv ? `
             <div class="gn-kv-grid">
@@ -1988,9 +3436,9 @@
                 <div class="gn-kv-k">累计总 Token</div>
                 <div class="gn-kv-v gn-mono">${fmtTok(conv.totalTokens)} tok</div>
               </div>
-              <div class="gn-kv">
+              <div class="gn-kv" title="${esc([conv.activeCacheHitPct != null ? `当前窗口 ${conv.activeCacheHitPct}%` : '', conv.latestCacheHitPct != null ? `最近一步 ${conv.latestCacheHitPct}%` : '', conv.cumulativeCacheHitPct != null ? `全程 ${conv.cumulativeCacheHitPct}%` : ''].filter(Boolean).join(' · '))}">
                 <div class="gn-kv-k">缓存命中率</div>
-                <div class="gn-kv-v gn-mono" style="color:color-mix(in srgb,#0284c7 72%,currentColor);">${hitStr}</div>
+                <div class="gn-kv-v gn-mono" style="color:color-mix(in srgb,#0284c7 72%,currentColor);">${hitStr}${(conv.latestCacheHitPct != null && Math.abs(conv.latestCacheHitPct - (conv.cacheHitPct ?? 0)) >= 2) ? `<span style="font-size:9.5px;font-weight:400;color:var(--muted-foreground,#8e8e93);margin-left:4px;">最新 ${conv.latestCacheHitPct}%</span>` : ''}</div>
               </div>
             </div>
             <div class="gn-sub-breakdown gn-mono">
@@ -2007,6 +3455,46 @@
             <span style="font-size:11px;opacity:.65;">已被戳 ${hud.prefs.patCount || 0} 次</span>
           </div>
           ${quotaHtml}
+          ${otherAccounts.length > 0 ? `
+            <div class="gn-other-accounts">
+              <div class="gn-other-accounts-title gn-ico-label">${gnIcon('users', 13)}<span>已记住的其他账号 (${otherAccounts.length})</span></div>
+              ${otherAccounts.map((acc) => {
+                const ago = fmtRelativeAgo(acc.updatedAtMs);
+                const accGroups = Array.isArray(acc.groups) ? acc.groups : [];
+                return `
+                  <div class="gn-other-acc-card">
+                    <div class="gn-other-acc-head">
+                      <span class="gn-other-acc-email" title="${esc(acc.email)}${acc.planName ? ' · ' + esc(acc.planName) : ''}">${esc(acc.email)}</span>
+                      <span style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
+                        ${acc.planName ? `<span style="font-size:9.5px;opacity:.65;">${esc(acc.planName)}</span>` : ''}
+                        ${ago ? `<span style="font-size:9.5px;opacity:.55;">${esc(ago)}</span>` : ''}
+                        <button type="button" class="gn-del-btn" data-gn-forget-account="${esc(acc.email)}" title="移除此账号记录">×</button>
+                      </span>
+                    </div>
+                    ${accGroups.map((g) => {
+                      const shortLbl = String(g.label || 'Quota').replace(/\s*models?\s*/gi, '').trim();
+                      const buckets = Array.isArray(g.buckets) ? g.buckets : [];
+                      return buckets.map((b) => {
+                        const rem = typeof b.remainingPct === 'number' ? b.remainingPct : null;
+                        if (rem === null) return '';
+                        const winShort = b.windowKind === '5h' || b.windowLabel === '5-hour'
+                          ? '5h'
+                          : (b.windowKind === 'weekly' || b.windowLabel === 'Weekly' ? '周' : (b.windowLabel || ''));
+                        const st = fmtAccountResetStatus(b.resetMs || b.resetAtMs || b.resetAtIso);
+                        const col = st.expired ? '#10b981' : pctColor(rem, true);
+                        return `
+                          <div class="gn-other-acc-row">
+                            <span style="opacity:.82;white-space:nowrap;">${esc(shortLbl)} ${esc(winShort)}</span>
+                            <span class="gn-mono" style="color:${col};text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+                              剩 ${rem}%${st.text ? ` · <span class="${st.expired ? 'gn-reset-expired' : ''}">${esc(st.text)}</span>` : ''}
+                            </span>
+                          </div>`;
+                      }).join('');
+                    }).join('')}
+                  </div>`;
+              }).join('')}
+            </div>
+          ` : ''}
         </div>
 
         <div class="gn-card-actions">
@@ -2017,17 +3505,277 @@
             const rm = getRestartButtonMeta();
             return `<button type="button" class="gn-btn ${rm.cls}" data-gn-pet="restart-app" ${rm.disabled ? 'disabled' : ''} title="${esc(rm.title)}">${renderRestartButtonInner(rm)}</button>`;
           })()}
+          <button type="button" class="gn-btn" style="flex:0 0 100%;width:100%;" data-gn-pet="open-daily-tokens">${gnIcon('calendar', 13)}<span>每日 Token 统计</span></button>
         </div>
         ${hud.restartError ? `<div class="gn-ico-label" style="margin-top:6px;font-size:11px;color:color-mix(in srgb,#e11d48 75%,currentColor);line-height:1.35;align-items:flex-start;">${gnIcon('alert-triangle', 12)}<span>${esc(hud.restartError)}</span></div>` : ''}
       `;
 
       if (panel.__gnCardHtml !== html || panel.getAttribute('data-mode') !== 'card') {
         const prevTop = panel.scrollTop || 0;
+        panel.style.minHeight = '';
+        panel.style.display = '';
+        panel.style.flexDirection = '';
         panel.setAttribute('data-mode', 'card');
         panel.__gnCardHtml = html;
         panel.innerHTML = html;
         panel.scrollTop = prevTop;
       }
+      const cardH = panel.offsetHeight;
+      if (cardH > 180) hud.lastCardHeight = cardH;
+    }
+
+    function isPanelLightTheme(panel) {
+      try {
+        const bg = window.getComputedStyle(panel).backgroundColor || '';
+        const m = /rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i.exec(bg);
+        if (m) {
+          const lum = 0.299 * Number(m[1]) + 0.587 * Number(m[2]) + 0.114 * Number(m[3]);
+          return lum > 140;
+        }
+      } catch {}
+      return false;
+    }
+
+    function fmtLocalDateKey(dt) {
+      const y = dt.getFullYear();
+      const m = String(dt.getMonth() + 1).padStart(2, '0');
+      const d = String(dt.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function computeGhLevel(tokens, refMax) {
+      const v = Number(tokens) || 0;
+      if (v <= 0 || refMax <= 0) return 0;
+      const ratio = Math.min(1, Math.sqrt(v / refMax));
+      if (ratio <= 0.35) return 1;
+      if (ratio <= 0.60) return 2;
+      if (ratio <= 0.82) return 3;
+      return 4;
+    }
+
+    function buildGhDetailHtml(dayObj, fallbackDate) {
+      if (!dayObj || (Number(dayObj.totalTokens) || 0) <= 0) {
+        const dStr = (dayObj && dayObj.date) || fallbackDate || '—';
+        const tag = (dayObj && (dayObj.isToday ? '今天' : (dayObj.isYesterday ? '昨天' : dayObj.weekday))) || '';
+        return `
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span class="gn-mono" style="font-weight:700;">${esc(dStr)}${tag ? ` (${esc(tag)})` : ''}</span>
+            <span class="gn-mono" style="opacity:.65;">0 tok</span>
+          </div>
+          <div style="opacity:.65;margin-top:2px;">当日暂无模型 Token 消耗记录</div>
+        `;
+      }
+      const tag = dayObj.isToday ? '今天' : (dayObj.isYesterday ? '昨天' : dayObj.weekday);
+      const hitStr = dayObj.cacheHitPct !== null && dayObj.cacheHitPct !== undefined ? `命中 ${dayObj.cacheHitPct}%` : '';
+      const subParts = [
+        `新 ${fmtTok(dayObj.inputTokens)}`,
+        `缓 ${fmtTok(dayObj.cacheReadTokens)}`,
+        `出 ${fmtTok(dayObj.outputTokens)}`,
+        hitStr
+      ].filter(Boolean);
+      return `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+          <span class="gn-mono" style="font-weight:700;">${esc(dayObj.date)}${tag ? ` (${esc(tag)})` : ''}</span>
+          <span class="gn-mono" style="font-weight:800;color:#10b981;">${fmtTok(dayObj.totalTokens)} tok</span>
+        </div>
+        <div class="gn-mono" style="opacity:.82;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+          ${esc(subParts.join(' · '))}
+        </div>
+      `;
+    }
+
+    async function loadDailyHeatmapData(forceRefresh = false) {
+      const seq = ++hud.dailyHeatmapSeq;
+      hud.dailyPanelLoading = true;
+      if (hud.panelMode === 'daily') renderDailyHeatmapPanel();
+      try {
+        const res = await ipcRenderer.invoke('neko-hud:get-daily-tokens', 140, Boolean(forceRefresh));
+        if (seq === hud.dailyHeatmapSeq && res && res.ok) {
+          hud.dailyPanelData = res;
+        }
+      } catch {} finally {
+        if (seq === hud.dailyHeatmapSeq) {
+          hud.dailyPanelLoading = false;
+          if (hud.panelMode === 'daily') renderDailyHeatmapPanel();
+        }
+      }
+    }
+
+    function updateDailyHeatmapSelection(dateKey) {
+      const root = document.getElementById(IDS.petRoot);
+      if (!root || hud.panelMode !== 'daily') return;
+      const panel = root.querySelector('.gn-panel');
+      if (!panel) return;
+      hud.dailySelectedDate = dateKey;
+
+      const cells = panel.querySelectorAll('.gn-gh-cell[data-gn-gh-date]');
+      for (const c of cells) {
+        c.classList.toggle('is-selected', c.getAttribute('data-gn-gh-date') === dateKey);
+      }
+      const detailEl = panel.querySelector('#gn-gh-detail');
+      if (detailEl) {
+        const list = (hud.dailyPanelData && Array.isArray(hud.dailyPanelData.days)) ? hud.dailyPanelData.days : [];
+        const hit = list.find((d) => d.date === dateKey) || null;
+        detailEl.innerHTML = buildGhDetailHtml(hit, dateKey);
+      }
+    }
+
+    function renderDailyHeatmapPanel() {
+      const root = document.getElementById(IDS.petRoot);
+      if (!root || hud.panelMode !== 'daily') return;
+      const panel = root.querySelector('.gn-panel');
+      if (!panel) return;
+
+      panel.setAttribute('data-mode', 'daily');
+      panel.__gnCardHtml = '';
+      panel.style.minHeight = hud.lastCardHeight ? `${hud.lastCardHeight}px` : '';
+      panel.style.display = 'flex';
+      panel.style.flexDirection = 'column';
+
+      const data = hud.dailyPanelData;
+      const daysList = (data && Array.isArray(data.days)) ? data.days : [];
+      const dayMap = new Map();
+      for (const d of daysList) {
+        if (d && d.date) dayMap.set(d.date, d);
+      }
+
+      const now = new Date();
+      const todayKey = fmtLocalDateKey(now);
+      const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const todayDow = todayMidnight.getDay(); // 0=Sun..6=Sat
+      const WEEKS = 18;
+      const startSunday = new Date(todayMidnight.getFullYear(), todayMidnight.getMonth(), todayMidnight.getDate() - todayDow - (WEEKS - 1) * 7);
+
+      const gridCols = [];
+      const nonZeroVals = [];
+      let gridTotal = 0;
+      let activeDaysInGrid = 0;
+      const monthMarks = [];
+      let lastMonthMarked = -1;
+
+      for (let w = 0; w < WEEKS; w++) {
+        const col = [];
+        for (let r = 0; r < 7; r++) {
+          const dt = new Date(startSunday.getFullYear(), startSunday.getMonth(), startSunday.getDate() + w * 7 + r);
+          const dk = fmtLocalDateKey(dt);
+          const isFuture = dt.getTime() > todayMidnight.getTime();
+          const info = (!isFuture && dayMap.get(dk)) || null;
+          const tok = info ? (Number(info.totalTokens) || 0) : 0;
+          if (!isFuture) {
+            gridTotal += tok;
+            if (tok > 0) {
+              nonZeroVals.push(tok);
+              activeDaysInGrid += 1;
+            }
+            if (dt.getDate() === 1 || (w === 0 && r === 0)) {
+              const mNum = dt.getMonth() + 1;
+              if (mNum !== lastMonthMarked) {
+                if (monthMarks.length === 0 || w - monthMarks[monthMarks.length - 1].col >= 2) {
+                  monthMarks.push({ col: w, label: `${mNum}月` });
+                }
+                lastMonthMarked = mNum;
+              }
+            }
+          }
+          col.push({ dk, isFuture, tok, info });
+        }
+        gridCols.push(col);
+      }
+
+      let refMax = 0;
+      if (nonZeroVals.length > 0) {
+        const sortedVals = [...nonZeroVals].sort((a, b) => a - b);
+        const idx90 = Math.min(sortedVals.length - 1, Math.floor((sortedVals.length - 1) * 0.9));
+        refMax = sortedVals.length >= 5 ? sortedVals[idx90] : sortedVals[sortedVals.length - 1];
+      }
+
+      const isLight = isPanelLightTheme(panel);
+      const palette = isLight
+        ? ['#ebedf0', '#9be9a8', '#40c463', '#30a14e', '#216e39']
+        : ['rgba(148, 163, 184, 0.14)', '#0e4429', '#006d32', '#26a641', '#39d353'];
+
+      const selectedKey = hud.dailySelectedDate || todayKey;
+      const selectedObj = dayMap.get(selectedKey) || null;
+      const todayObj = (data && data.today) || dayMap.get(todayKey) || null;
+      const todayTok = todayObj ? (Number(todayObj.totalTokens) || 0) : 0;
+
+      const colsHtml = gridCols.map((col) => `
+        <div class="gn-gh-col">
+          ${col.map((cell) => {
+            if (cell.isFuture) {
+              return `<span class="gn-gh-cell is-future"></span>`;
+            }
+            const lvl = computeGhLevel(cell.tok, refMax);
+            const bg = palette[lvl];
+            const isSel = cell.dk === selectedKey;
+            const titleText = `${cell.dk}: ${fmtTok(cell.tok)} tok`;
+            return `<span class="gn-gh-cell ${isSel ? 'is-selected' : ''}" data-gn-gh-date="${esc(cell.dk)}" title="${esc(titleText)}" style="background:${bg};"></span>`;
+          }).join('')}
+        </div>
+      `).join('');
+
+      const monthsHtml = monthMarks.map((m) => `<span class="gn-gh-month" style="left:${m.col * 13}px;">${esc(m.label)}</span>`).join('');
+
+      panel.innerHTML = `
+        <div class="gn-card-head">
+          <div class="gn-card-title">
+            ${gnIcon('calendar', 13)}<span>每日 Token 统计</span>
+            ${hud.dailyPanelLoading ? `<span class="gn-state-tag">同步中…</span>` : ''}
+          </div>
+          <div style="display:flex;align-items:center;gap:4px;">
+            <button type="button" class="gn-chip" data-gn-pet="open-daily-modal" title="打开详细每日 Token 统计窗口" style="padding:2px 7px;">详情</button>
+            <button type="button" class="gn-icon-btn" data-gn-pet="refresh-daily" title="刷新">${gnIcon('refresh-cw', 13)}</button>
+            <button type="button" class="gn-icon-btn" data-gn-pet="close-panel" title="关闭">${gnIcon('close', 13)}</button>
+          </div>
+        </div>
+
+        <div class="gn-card-sec">
+          <div class="gn-kv-grid">
+            <div class="gn-kv">
+              <div class="gn-kv-k">今日已用</div>
+              <div class="gn-kv-v gn-mono" style="color:#10b981;">${fmtTok(todayTok)} tok</div>
+            </div>
+            <div class="gn-kv">
+              <div class="gn-kv-k">近 ${WEEKS} 周累计</div>
+              <div class="gn-kv-v gn-mono">${fmtTok(gridTotal)} tok</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="gn-gh-wrap">
+          <div class="gn-gh-grid-row">
+            <div class="gn-gh-weekdays">
+              <span></span>
+              <span>一</span>
+              <span></span>
+              <span>三</span>
+              <span></span>
+              <span>五</span>
+              <span></span>
+            </div>
+            <div class="gn-gh-cal-col">
+              <div class="gn-gh-months">${monthsHtml}</div>
+              <div class="gn-gh-weeks">${colsHtml}</div>
+            </div>
+          </div>
+          <div class="gn-gh-legend">
+            <span>活跃 ${activeDaysInGrid} 天</span>
+            <div class="gn-gh-legend-swatches">
+              <span>少</span>
+              ${palette.map((c) => `<i class="gn-gh-swatch" style="background:${c};"></i>`).join('')}
+              <span>多</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="gn-gh-detail" id="gn-gh-detail">
+          ${buildGhDetailHtml(selectedObj, selectedKey)}
+        </div>
+
+        <div class="gn-card-actions" style="margin-top:auto;padding-top:10px;">
+          <button type="button" class="gn-btn" style="flex:0 0 100%;width:100%;" data-gn-pet="back-card">← 返回</button>
+        </div>
+      `;
     }
 
     function renderSettingsPanel() {
@@ -2039,18 +3787,36 @@
       const curSize = hud.prefs.size || 112;
       const curBubbleScale = Math.max(0.65, Math.min(1.6, Number(hud.prefs.bubbleScale) || 1));
       const curBubblePct = Math.round(curBubbleScale * 100);
+      const curBubbleFontScale = Math.max(0.75, Math.min(1.6, Number(hud.prefs.bubbleFontScale) || 1));
+      const curBubbleFontPct = Math.round(curBubbleFontScale * 100);
+      const rawAutoHide = Number(hud.prefs.bubbleAutoHideSec);
+      const curAutoHide = Number.isFinite(rawAutoHide) ? (rawAutoHide <= 0 ? 0 : Math.min(60, Math.round(rawAutoHide))) : 8;
+      const rawTurnAutoHide = Number(hud.prefs.turnCostAutoHideSec);
+      const curTurnAutoHide = Number.isFinite(rawTurnAutoHide) ? (rawTurnAutoHide <= 0 ? 0 : Math.min(60, Math.round(rawTurnAutoHide))) : 10;
       const curOpacity = Math.round((hud.prefs.opacity ?? 1) * 100);
       const curVol = Math.round((hud.prefs.volume ?? 0.78) * 100);
       const curSet = hud.prefs.soundSet || 'boing';
       const a = hud.prefs.anchor || { hAnchor: 'right', vAnchor: 'bottom' };
       const curCorner = `${a.vAnchor}-${a.hAnchor}`;
-      const customLabel = hud.customAudio && hud.customAudio.name
-        ? hud.customAudio.name
-        : (hud.prefs.customAudioPath ? hud.prefs.customAudioPath.split(/[\\/]/).pop() : '未选择');
+      const csMap = hud.customSounds || {};
+      const csPaths = hud.prefs.customSounds || {};
+      const csNames = hud.prefs.customSoundNames || {};
+      const soundSlotsMeta = [
+        ['press', '点下音效'],
+        ['release', '松开音效'],
+        ['complete', '完成提示音'],
+        ['review', '审核提醒音']
+      ];
+      const hasAnyCustomSound = soundSlotsMeta.some(([k]) => Boolean((csMap[k] && csMap[k].b64) || csPaths[k] || (k === 'release' && hud.prefs.customAudioPath)));
+      const curScrollbarMargin = Math.max(6, Math.min(48, Math.round(Number(hud.prefs.scrollbarMargin) || 16)));
       const customDialogues = Array.isArray(hud.prefs.customDialogues) ? hud.prefs.customDialogues : [];
       const cf = hud.prefs.customFrames || {};
-      const hasCustomFrame = Boolean(cf.idle || cf.eat || cf.xd || cf.grin);
+      const hasCustomFrame = Boolean(cf.idle || cf.eat || cf.xd || cf.grin || cf.wait);
+      const curSkin = hud.prefs.skin === 'heterochromia' ? 'heterochromia' : 'purple';
 
+      panel.style.minHeight = '';
+      panel.style.display = '';
+      panel.style.flexDirection = '';
       panel.setAttribute('data-mode', 'settings');
       panel.__gnCardHtml = '';
       panel.innerHTML = `
@@ -2059,8 +3825,9 @@
             <button type="button" class="gn-chip" data-gn-pet="back-card" title="返回信息卡片">${gnIcon('arrow-left', 12)}<span>返回</span></button>
             <span class="gn-card-title">${gnIcon('settings', 13)}<span>挂件设置</span></span>
           </div>
-          <button type="button" class="gn-chip" data-gn-pet="close-panel" title="关闭">×</button>
+          <button type="button" class="gn-icon-btn" data-gn-pet="close-panel" title="关闭">${gnIcon('close', 13)}</button>
         </div>
+        ${hud.settingsNotice ? `<div style="margin:6px 0 2px;padding:5px 8px;border-radius:6px;background:rgba(245,158,11,.14);border:1px solid rgba(245,158,11,.38);color:#f59e0b;font-size:10.5px;line-height:1.35;">${esc(hud.settingsNotice)}</div>` : ''}
 
         <div class="gn-set-row" style="border-top:0;padding-top:4px;">
           <div class="gn-set-label"><span class="gn-ico-label">${gnIcon('maximize-2', 12)}<span>挂件大小</span></span><span class="gn-mono" data-gn-val="size">${curSize}px</span></div>
@@ -2082,20 +3849,85 @@
         </div>
 
         <div class="gn-set-row">
-          <div class="gn-set-label"><span class="gn-ico-label">${gnIcon('eye', 12)}<span>透明度</span></span><span class="gn-mono" data-gn-val="opacity">${curOpacity}%</span></div>
+          <div class="gn-set-label"><span>${gnIcon('type', 12)} 气泡内字体</span><span class="gn-mono" data-gn-val="bubbleFontScale">${curBubbleFontPct}%</span></div>
+          <div class="gn-chip-row">
+            <button type="button" class="gn-chip" data-gn-bubble-font-step="-0.1" title="缩小气泡字体">－</button>
+            ${[
+              [0.85, '小'],
+              [1, '默认'],
+              [1.15, '中'],
+              [1.3, '大'],
+              [1.45, '超大']
+            ].map(([sc, lbl]) => `<button type="button" class="gn-chip ${Math.abs(curBubbleFontScale - sc) < 0.03 ? 'is-active' : ''}" data-gn-bubble-font="${sc}">${lbl}</button>`).join('')}
+            <button type="button" class="gn-chip" data-gn-bubble-font-step="0.1" title="放大气泡字体">＋</button>
+          </div>
+        </div>
+
+        <div class="gn-set-row">
+          <div class="gn-set-label"><span>${gnIcon('gauge', 12)} 互动气泡自动收起</span><span class="gn-mono">${curAutoHide <= 0 ? '不自动关闭' : `${curAutoHide} 秒`}</span></div>
+          <div class="gn-input-row" style="align-items:center;">
+            <input type="number" class="gn-text-input" min="0" max="60" step="1" value="${curAutoHide}" data-gn-autohide-input="bubbleAutoHideSec" style="max-width:84px;" placeholder="0~60" />
+            <span style="font-size:11px;opacity:.75;">秒 (上限60)</span>
+            <button type="button" class="gn-chip ${curAutoHide <= 0 ? 'is-active' : ''}" data-gn-autohide-off="bubbleAutoHideSec">不自动关闭</button>
+          </div>
+        </div>
+
+        <div class="gn-set-row">
+          <div class="gn-set-label"><span>${gnIcon('gauge', 12)} 消耗气泡停留时长</span><span class="gn-mono">${curTurnAutoHide <= 0 ? '不自动关闭' : `${curTurnAutoHide} 秒`}</span></div>
+          <div class="gn-input-row" style="align-items:center;">
+            <input type="number" class="gn-text-input" min="0" max="60" step="1" value="${curTurnAutoHide}" data-gn-autohide-input="turnCostAutoHideSec" style="max-width:84px;" placeholder="0~60" />
+            <span style="font-size:11px;opacity:.75;">秒 (上限60)</span>
+            <button type="button" class="gn-chip ${curTurnAutoHide <= 0 ? 'is-active' : ''}" data-gn-autohide-off="turnCostAutoHideSec">不自动关闭</button>
+          </div>
+        </div>
+
+        <div class="gn-set-row">
+          <div class="gn-set-label"><span>${gnIcon('bar-chart-3', 12)} 气泡显示样式</span><span style="font-size:10px;opacity:.65;">${hud.prefs.bubbleStyle === 'bars' ? '进度条' : '文字描述'}</span></div>
+          <div class="gn-chip-row">
+            ${[
+              ['text', '文字描述'],
+              ['bars', '进度条']
+            ].map(([st, lbl]) => `<button type="button" class="gn-chip ${(hud.prefs.bubbleStyle || 'text') === st ? 'is-active' : ''}" data-gn-bubble-style="${st}">${lbl}</button>`).join('')}
+          </div>
+        </div>
+
+        <div class="gn-set-row">
+          <div class="gn-set-label"><span>↗ 快捷打开观察台</span></div>
+          <div class="gn-chip-row">
+            <button type="button" class="gn-chip ${hud.prefs.pinObserverToolbar ? 'is-active' : ''}" data-gn-pet="toggle-pin-toolbar" title="固定观察台图标到顶部栏">固定顶部栏图标</button>
+            <button type="button" class="gn-chip ${(hud.prefs.openSidecarShortcut === 'middle-click' || hud.prefs.openSidecarShortcut === 'both') ? 'is-active' : ''}" data-gn-pet="toggle-middle-sidecar" title="鼠标中键点击猫娘快速打开/关闭侧边观察台">中键快捷打开</button>
+          </div>
+        </div>
+
+        <div class="gn-set-row">
+          <div class="gn-set-label"><span>${gnIcon('eye', 12)} 不透明度</span><span class="gn-mono" data-gn-val="opacity">${curOpacity}%</span></div>
           <input type="range" class="gn-range" min="35" max="100" step="5" value="${curOpacity}" data-gn-range="opacity" />
         </div>
 
         <div class="gn-set-row">
           <div class="gn-set-label">
-            <span class="gn-ico-label">${gnIcon('image', 12)}<span>自定义形象</span></span>
-            ${hasCustomFrame ? `<button type="button" class="gn-chip" data-gn-pet="reset-frames">${gnIcon('rotate-ccw', 11)}<span>恢复默认</span></button>` : `<span style="font-size:11px;opacity:.65;">当前: 默认 Gemini 娘</span>`}
+            <span>${gnIcon('image', 12)} 默认皮肤</span>
+            <span style="font-size:10px;opacity:.65;">${curSkin === 'heterochromia' ? '粉金异瞳' : '经典紫瞳'}</span>
           </div>
           <div class="gn-chip-row">
-            <button type="button" class="gn-chip ${cf.idle ? 'is-active' : ''}" data-gn-pick-frame="idle"><span>更改主形象</span>${cf.idle ? gnIcon('check', 11) : ''}</button>
-            <button type="button" class="gn-chip ${cf.eat ? 'is-active' : ''}" data-gn-pick-frame="eat"><span>思考差分</span>${cf.eat ? gnIcon('check', 11) : ''}</button>
-            <button type="button" class="gn-chip ${cf.xd ? 'is-active' : ''}" data-gn-pick-frame="xd"><span>戳一戳差分</span>${cf.xd ? gnIcon('check', 11) : ''}</button>
-            <button type="button" class="gn-chip ${cf.grin ? 'is-active' : ''}" data-gn-pick-frame="grin"><span>彩蛋差分</span>${cf.grin ? gnIcon('check', 11) : ''}</button>
+            ${[
+              ['purple', '经典紫瞳'],
+              ['heterochromia', '粉金异瞳']
+            ].map(([id, lbl]) => `<button type="button" class="gn-chip ${curSkin === id ? 'is-active' : ''}" data-gn-skin="${id}">${lbl}</button>`).join('')}
+          </div>
+        </div>
+
+        <div class="gn-set-row">
+          <div class="gn-set-label">
+            <span>${gnIcon('image', 12)} 自定义形象</span>
+            ${hasCustomFrame ? `<button type="button" class="gn-chip" data-gn-pet="reset-frames">↺ 恢复默认</button>` : `<span style="font-size:10px;opacity:.65;">当前: 默认 ${curSkin === 'heterochromia' ? '异瞳猫娘' : '紫瞳猫娘'}</span>`}
+          </div>
+          <div class="gn-chip-row">
+            <button type="button" class="gn-chip ${cf.idle ? 'is-active' : ''}" data-gn-pick-frame="idle">更改主形象${cf.idle ? gnIcon('check', 12) : ''}</button>
+            <button type="button" class="gn-chip ${cf.eat ? 'is-active' : ''}" data-gn-pick-frame="eat">思考差分${cf.eat ? gnIcon('check', 12) : ''}</button>
+            <button type="button" class="gn-chip ${cf.xd ? 'is-active' : ''}" data-gn-pick-frame="xd">戳一戳差分${cf.xd ? gnIcon('check', 12) : ''}</button>
+            <button type="button" class="gn-chip ${cf.grin ? 'is-active' : ''}" data-gn-pick-frame="grin">彩蛋差分${cf.grin ? gnIcon('check', 12) : ''}</button>
+            <button type="button" class="gn-chip ${cf.wait ? 'is-active' : ''}" data-gn-pick-frame="wait">确认差分${cf.wait ? gnIcon('check', 12) : ''}</button>
           </div>
         </div>
 
@@ -2136,10 +3968,36 @@
           <div class="gn-set-label"><span style="font-size:11.5px;opacity:.8;">音量</span><span class="gn-mono" data-gn-val="volume">${curVol}%</span></div>
           <input type="range" class="gn-range" min="0" max="100" step="5" value="${curVol}" data-gn-range="volume" />
           <div class="gn-card-actions" style="margin-top:6px;">
-            <button type="button" class="gn-btn" data-gn-pet="test-sound">${gnIcon('play', 12)}<span>试听</span></button>
-            <button type="button" class="gn-btn" data-gn-pet="pick-audio">${gnIcon('music', 12)}<span>选本地音频</span></button>
+            <button type="button" class="gn-btn" data-gn-pet="test-sound">▶ 试听当前戳音</button>
           </div>
-          ${curSet === 'custom' ? `<div style="font-size:11px;opacity:.75;margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">当前自定义: ${esc(customLabel)}</div>` : ''}
+          <div class="gn-set-label" style="margin-top:8px;">
+            <span style="font-size:10.5px;opacity:.88;">${gnIcon('music', 12)} 自定义各场景音效</span>
+            ${hasAnyCustomSound ? `<button type="button" class="gn-chip" data-gn-pet="reset-audio-all">↺ 全部恢复默认</button>` : `<span style="font-size:9.5px;opacity:.6;">支持 wav/mp3/ogg 等</span>`}
+          </div>
+          <div class="gn-sound-list">
+            ${soundSlotsMeta.map(([slot, label]) => {
+              const asset = csMap[slot];
+              const pathStr = csPaths[slot] || (slot === 'release' ? hud.prefs.customAudioPath : '');
+              const isSet = Boolean((asset && asset.b64) || pathStr);
+              const fileLabel = isSet
+                ? ((asset && asset.name) || csNames[slot] || String(pathStr).split(/[\\/]/).pop() || '已设置')
+                : '默认';
+              return `
+                <div class="gn-sound-item">
+                  <div class="gn-sound-meta">
+                    <span style="white-space:nowrap;font-weight:600;">${label}</span>
+                    <span class="gn-sound-name" title="${esc(fileLabel)}">${esc(fileLabel)}</span>
+                  </div>
+                  <div class="gn-sound-actions">
+                    <button type="button" class="gn-chip ${isSet ? 'is-active' : ''}" data-gn-pick-audio="${slot}">选择</button>
+                    <button type="button" class="gn-chip" data-gn-test-audio="${slot}" title="试听${label}">▶</button>
+                    ${isSet ? `<button type="button" class="gn-del-btn" data-gn-reset-audio="${slot}" title="恢复默认${label}">×</button>` : ''}
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+          <div style="font-size:9.5px;opacity:.6;margin-top:4px;">点下/松开音在「自定义」声音包生效；完成/审核音设置后全局生效</div>
         </div>
 
         <div class="gn-set-row">
@@ -2148,7 +4006,15 @@
             <button type="button" class="gn-chip ${hud.prefs.showStatsBar !== false ? 'is-active' : ''}" data-gn-pet="toggle-statsbar">${hud.prefs.showStatsBar !== false ? '显示中' : '已隐藏'}</button>
           </div>
           <div class="gn-set-label" style="margin-top:4px;">
-            <span class="gn-ico-label">${gnIcon('message-square', 12)}<span>对话完成额度气泡 (10s)</span></span>
+            <span>${gnIcon('alert-triangle', 12)} 审查/确认提醒</span>
+            <button type="button" class="gn-chip ${hud.prefs.reviewAlertEnabled !== false ? 'is-active' : ''}" data-gn-pet="toggle-review-alert">${hud.prefs.reviewAlertEnabled !== false ? '已开启' : '已关闭'}</button>
+          </div>
+          <div class="gn-set-label" style="margin-top:4px;">
+            <span>${gnIcon('bell', 12)} 确认提醒音效</span>
+            <button type="button" class="gn-chip ${hud.prefs.reviewAlertSound !== false ? 'is-active' : ''}" data-gn-pet="toggle-review-sound">${hud.prefs.reviewAlertSound !== false ? '已开启' : '已关闭'}</button>
+          </div>
+          <div class="gn-set-label" style="margin-top:4px;">
+            <span>${gnIcon('message-square', 12)} 对话完成额度气泡</span>
             <button type="button" class="gn-chip ${hud.prefs.turnCostBubble !== false ? 'is-active' : ''}" data-gn-pet="toggle-turn-bubble">${hud.prefs.turnCostBubble !== false ? '已开启' : '已关闭'}</button>
           </div>
           <div class="gn-set-label" style="margin-top:4px;">
@@ -2171,8 +4037,52 @@
               ['top-left', '左上角']
             ].map(([k, lbl]) => `<button type="button" class="gn-chip ${curCorner === k ? 'is-active' : ''}" data-gn-corner="${k}">${lbl}</button>`).join('')}
           </div>
+          <div class="gn-set-label" style="margin-top:8px;">
+            <span>${gnIcon('maximize-2', 12)} 避让右侧边栏</span>
+            <button type="button" class="gn-chip ${hud.prefs.avoidSidePane !== false ? 'is-active' : ''}" data-gn-pet="toggle-avoid-side-pane">${hud.prefs.avoidSidePane !== false ? '已开启' : '已关闭'}</button>
+          </div>
+          ${hud.prefs.avoidSidePane !== false ? `<div class="gn-set-hint" style="font-size:10px;opacity:.7;margin-top:2px;">打开浏览器/侧边栏时自动左移至对话区边缘，避免互相遮挡</div>` : ''}
+          <div class="gn-set-label" style="margin-top:8px;">
+            <span>↔️ 避让右侧滚动条</span>
+            <button type="button" class="gn-chip ${hud.prefs.avoidScrollbar ? 'is-active' : ''}" data-gn-pet="toggle-avoid-scrollbar">${hud.prefs.avoidScrollbar ? '已开启' : '已关闭'}</button>
+          </div>
+          ${hud.prefs.avoidScrollbar ? `
+            <div class="gn-set-label" style="margin-top:4px;"><span style="font-size:10.5px;opacity:.8;">右侧留白距离</span><span class="gn-mono" data-gn-val="scrollbarMargin">${curScrollbarMargin}px</span></div>
+            <input type="range" class="gn-range" min="6" max="48" step="2" value="${curScrollbarMargin}" data-gn-range="scrollbarMargin" />
+          ` : ''}
         </div>
       `;
+    }
+
+    function showSettingsNotice(msg) {
+      if (hud.settingsNoticeTimer) {
+        clearTimeout(hud.settingsNoticeTimer);
+        hud.settingsNoticeTimer = null;
+      }
+      hud.settingsNotice = String(msg || '').slice(0, 140);
+      if (hud.panelMode === 'settings') renderSettingsPanel();
+      if (hud.settingsNotice) {
+        hud.settingsNoticeTimer = setTimeout(() => {
+          hud.settingsNoticeTimer = null;
+          hud.settingsNotice = '';
+          if (hud.panelMode === 'settings') renderSettingsPanel();
+        }, 4500);
+      }
+    }
+
+    function applyBuiltinSkinFrames(skinId) {
+      const skin = skinId === 'heterochromia' ? 'heterochromia' : 'purple';
+      const skinMap = (hud.builtinSkins && hud.builtinSkins[skin]) || {};
+      const fallbackMap = (hud.builtinSkins && hud.builtinSkins.purple) || {};
+      const cf = hud.prefs.customFrames || {};
+      for (const k of ['idle', 'eat', 'grin', 'xd', 'wait']) {
+        const defSrc = skinMap[k] || fallbackMap[k] || hud.defaultFrames[k] || '';
+        if (defSrc) hud.defaultFrames[k] = defSrc;
+        if (!cf[k] && defSrc) {
+          hud.frames[k] = defSrc;
+        }
+      }
+      updatePetFrameSrcs();
     }
 
     function updatePetFrameSrcs() {
@@ -2191,6 +4101,7 @@
     function updatePetWidget() {
       const root = document.getElementById(IDS.petRoot);
       if (!root) return;
+      syncReviewAlertState();
       syncThinkingTransition();
       updatePetPoseDom();
       if (hud.bubbleStage > 0) {
@@ -2213,7 +4124,7 @@
       root.id = IDS.petRoot;
       root.setAttribute('data-pose', 'idle');
 
-      const frameKeys = ['idle', 'eat', 'grin', 'xd'];
+      const frameKeys = ['idle', 'eat', 'grin', 'xd', 'wait'];
       const framesHtml = frameKeys.map((k) => {
         const src = hud.frames[k] || hud.frames.idle || hud.defaultFrames[k] || hud.defaultFrames.idle || '';
         return `<img class="gn-frame ${k === 'idle' ? 'is-active' : ''}" data-frame="${k}" alt="Gemini Neko ${k}" draggable="false" ${src ? `src="${src}"` : ''} />`;
@@ -2223,22 +4134,37 @@
         <div class="gn-stage">
           <div class="gn-thought-wrap">
             <svg class="gn-thought-svg" viewBox="0 0 222 152" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-              <ellipse cx="111" cy="57" rx="102" ry="50" fill="#ffffff" fill-opacity="0.96" stroke="#293978" stroke-width="4" />
-              <ellipse cx="150" cy="116" rx="11" ry="7.5" fill="#ffffff" fill-opacity="0.96" stroke="#293978" stroke-width="3.2" />
-              <ellipse cx="168" cy="134" rx="7" ry="5" fill="#ffffff" fill-opacity="0.96" stroke="#293978" stroke-width="3" />
+              <defs>
+                <linearGradient id="gn-th-fill" x1="0%" y1="0%" x2="0%" y2="100%">
+                  <stop offset="0%" stop-color="#ffffff" />
+                  <stop offset="68%" stop-color="#fafbff" />
+                  <stop offset="100%" stop-color="#eef2ff" />
+                </linearGradient>
+                <linearGradient id="gn-th-stroke" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#6366f1" />
+                  <stop offset="50%" stop-color="#3730a3" />
+                  <stop offset="100%" stop-color="#4f46e5" />
+                </linearGradient>
+              </defs>
+              <ellipse class="gn-th-outline" cx="111" cy="57" rx="102" ry="50" fill="url(#gn-th-fill)" stroke="url(#gn-th-stroke)" stroke-width="2" />
+              <ellipse cx="111" cy="57" rx="99.5" ry="47.5" fill="none" stroke="rgba(255,255,255,0.92)" stroke-width="1.2" />
+              <path class="gn-th-sparkle" d="M36 28 Q36 33 41 33 Q36 33 36 38 Q36 33 31 33 Q36 33 36 28 Z" fill="#a5b4fc" opacity="0.6" />
+              <path class="gn-th-sparkle" d="M188 73 Q188 77 192 77 Q188 77 188 81 Q188 77 184 77 Q188 77 188 73 Z" fill="#c4b5fd" opacity="0.55" />
+              <ellipse class="gn-th-outline" cx="150" cy="116" rx="11" ry="7.5" fill="url(#gn-th-fill)" stroke="url(#gn-th-stroke)" stroke-width="1.6" />
+              <ellipse class="gn-th-outline" cx="168" cy="134" rx="7" ry="5" fill="url(#gn-th-fill)" stroke="url(#gn-th-stroke)" stroke-width="1.5" />
             </svg>
             <div class="gn-thought-hit"></div>
           </div>
 
           <div class="gn-panel"></div>
 
-          <button type="button" class="gn-avatar-btn" aria-label="Gemini 猫娘挂件" title="">
+          <div class="gn-avatar-btn" role="button" aria-label="Gemini 猫娘挂件" title="">
             <div class="gn-avatar-flip">
               <div class="gn-avatar-anim">
                 ${framesHtml}
               </div>
             </div>
-          </button>
+          </div>
         </div>
       `;
 
@@ -2256,23 +4182,459 @@
           hud.panelMode = '';
         } else {
           hud.panelMode = 'card';
+          if (hud.bubbleStage > 0 && hud.bubbleStage !== 4) {
+            clearTurnBubbleTimer();
+            clearPokeBubbleTimer();
+            hud.bubbleStage = 0;
+            hud.turnSummary = null;
+          }
           refreshTelemetry(true);
         }
         syncPanelVisibility();
       });
 
-      // Bubble left-click: Stage 1 -> Stage 2 (dialogue) -> Close
+      // Bubble left-click: Stage 1 -> Stage 2 (dialogue) -> Close; hover pauses auto-hide
       if (thoughtHit) {
         thoughtHit.addEventListener('click', (e) => {
           handleBubbleLeftClick(e);
+        });
+        thoughtHit.addEventListener('mouseenter', () => {
+          hud.bubbleHovered = true;
+          clearPokeBubbleTimer();
+        });
+        thoughtHit.addEventListener('mouseleave', () => {
+          hud.bubbleHovered = false;
+          schedulePokeBubbleAutoHide();
         });
       }
 
       // Pointer drag + quarter-edge snap (flush 0px!) + Q-elastic press/poke
       let drag = null;
 
+      avatarBtn.addEventListener('focus', () => {
+        try { avatarBtn.blur(); } catch {}
+      });
+
+      let sidecarToggleSeq = 0;
+
+      function isInsideOwnHud(el) {
+        if (!el || !el.closest) return false;
+        return Boolean(
+          el.closest('#' + IDS.petRoot) ||
+          el.closest('#' + IDS.modal) ||
+          el.closest('#' + IDS.dailyModal) ||
+          el.closest('#' + IDS.stats)
+        );
+      }
+
+      function isElementVisible(el) {
+        try {
+          if (!el || !el.isConnected) return false;
+          const r = el.getBoundingClientRect();
+          if (r.width <= 0 || r.height <= 0) return false;
+          const cs = getComputedStyle(el);
+          return cs.display !== 'none' && cs.visibility !== 'hidden' && cs.opacity !== '0';
+        } catch {
+          return false;
+        }
+      }
+
+      function findVisibleObserverIframe() {
+        try {
+          const slot = document.querySelector(
+            '[data-testid="sidecar-iframe-slot"][data-sidecar-id*="gemini-neko-cockpit" i][data-visible="true"], ' +
+            '[data-testid="sidecar-iframe-slot"][data-sidecar-url*="neko-cockpit" i][data-visible="true"]'
+          );
+          if (slot && isElementVisible(slot)) {
+            return slot.querySelector('iframe') || slot;
+          }
+          const frames = document.querySelectorAll('iframe');
+          for (const fr of frames) {
+            const hay = [
+              fr.getAttribute('src') || fr.src || '',
+              fr.getAttribute('title') || '',
+              fr.getAttribute('aria-label') || '',
+              fr.getAttribute('name') || ''
+            ].join(' ');
+            if (!/neko-cockpit|gemini-neko-cockpit|观察/i.test(hay)) continue;
+            const r = fr.getBoundingClientRect();
+            const cs = getComputedStyle(fr);
+            if (r.width > 50 && r.height > 50 && cs.visibility !== 'hidden' && cs.display !== 'none') {
+              return fr;
+            }
+          }
+        } catch {}
+        return null;
+      }
+
+      function findPinnedTitlebarShortcut() {
+        try {
+          const els = document.querySelectorAll(
+            '[data-testid="titlebar-extension-shortcut"][data-sidecar-id*="gemini-neko-cockpit" i], ' +
+            '[data-testid="titlebar-extension-shortcut"][data-sidecar-path*="ui.html" i]'
+          );
+          for (const el of els) {
+            if (!isInsideOwnHud(el) && isElementVisible(el)) return el;
+          }
+        } catch {}
+        return null;
+      }
+
+      function findObserverTabControl() {
+        const destructiveRe = /close|关闭|remove|delete|uninstall|卸载|删除/i;
+        const exactTitles = new Set(['上下文与额度观察', 'Gemini 猫娘观察台']);
+        try {
+          const tabs = document.querySelectorAll('[role="tab"]');
+          for (const el of tabs) {
+            if (isInsideOwnHud(el) || !isElementVisible(el)) continue;
+            const txt = (el.textContent || '').trim();
+            const aria = (el.getAttribute('aria-label') || '').trim();
+            const title = (el.getAttribute('title') || '').trim();
+            if (destructiveRe.test(aria) || destructiveRe.test(title)) continue;
+            if (exactTitles.has(txt) || exactTitles.has(aria) || exactTitles.has(title)) {
+              return el;
+            }
+          }
+        } catch {}
+        return null;
+      }
+
+      function findRenderedSidecarChatPill() {
+        const visibleHref = [];
+        const anyHref = [];
+        try {
+          const hrefEls = document.querySelectorAll(
+            'a[href*="sidecar://gemini-neko-cockpit" i], a[href*="neko-cockpit/ui.html" i], ' +
+            '[data-href*="sidecar://gemini-neko-cockpit" i], [data-url*="sidecar://gemini-neko-cockpit" i]'
+          );
+          for (const el of hrefEls) {
+            if (isInsideOwnHud(el)) continue;
+            if (el.closest && el.closest('pre, code')) continue;
+            if (isElementVisible(el)) visibleHref.push(el);
+            else anyHref.push(el);
+          }
+          if (visibleHref.length) return visibleHref[visibleHref.length - 1];
+          if (anyHref.length) return anyHref[anyHref.length - 1];
+        } catch {}
+        return null;
+      }
+
+      function findObserverTabCloseButton() {
+        const exactTitles = new Set(['上下文与额度观察', 'Gemini 猫娘观察台']);
+        const titleRe = /上下文与额度观察|Gemini\s*猫娘观察台/;
+        const closeSel = 'button[aria-label*="Close" i], button[aria-label*="关闭"], button[title*="Close" i], button[title*="关闭"]';
+        try {
+          const candidates = document.querySelectorAll('[role="tab"], [data-testid="plugin-view-title-bar"], button, span, div');
+          for (const el of candidates) {
+            if (isInsideOwnHud(el)) continue;
+            const txt = (el.textContent || '').trim();
+            const aria = (el.getAttribute('aria-label') || '').trim();
+            const title = (el.getAttribute('title') || '').trim();
+            if (txt.length > 48 && !aria && !title) continue;
+            const matched =
+              exactTitles.has(txt) ||
+              exactTitles.has(aria) ||
+              exactTitles.has(title) ||
+              (txt.length <= 32 && titleRe.test(txt)) ||
+              titleRe.test(aria) ||
+              titleRe.test(title);
+            if (!matched) continue;
+            const tabRoot = el.closest ? (el.closest('[role="tab"]') || el.closest('[data-testid="plugin-view-title-bar"]')) : null;
+            const scope = tabRoot || el.parentElement || el;
+            const closeBtn = scope && scope.querySelector ? scope.querySelector(closeSel) : null;
+            if (closeBtn && !isInsideOwnHud(closeBtn)) return closeBtn;
+          }
+        } catch {}
+        return null;
+      }
+
+      const waitMs = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+      function dispatchPointerClick(el) {
+        try {
+          const r = el.getBoundingClientRect();
+          const cx = Math.round(r.left + r.width / 2);
+          const cy = Math.round(r.top + r.height / 2);
+          const common = {
+            bubbles: true,
+            cancelable: true,
+            view: window,
+            clientX: cx,
+            clientY: cy,
+            button: 0,
+            buttons: 1
+          };
+          if (typeof PointerEvent === 'function') {
+            el.dispatchEvent(new PointerEvent('pointerdown', { ...common, pointerId: 1, pointerType: 'mouse', isPrimary: true }));
+          }
+          el.dispatchEvent(new MouseEvent('mousedown', common));
+          if (typeof PointerEvent === 'function') {
+            el.dispatchEvent(new PointerEvent('pointerup', { ...common, buttons: 0, pointerId: 1, pointerType: 'mouse', isPrimary: true }));
+          }
+          el.dispatchEvent(new MouseEvent('mouseup', { ...common, buttons: 0 }));
+        } catch {}
+      }
+
+      function dispatchHover(el) {
+        try {
+          const r = el.getBoundingClientRect();
+          const cx = Math.round(r.left + r.width / 2);
+          const cy = Math.round(r.top + r.height / 2);
+          const common = { bubbles: true, cancelable: true, view: window, clientX: cx, clientY: cy };
+          if (typeof PointerEvent === 'function') {
+            el.dispatchEvent(new PointerEvent('pointerenter', { ...common, bubbles: false, pointerId: 1, pointerType: 'mouse', isPrimary: true }));
+            el.dispatchEvent(new PointerEvent('pointerover', { ...common, pointerId: 1, pointerType: 'mouse', isPrimary: true }));
+            el.dispatchEvent(new PointerEvent('pointermove', { ...common, pointerId: 1, pointerType: 'mouse', isPrimary: true }));
+          }
+          el.dispatchEvent(new MouseEvent('mouseenter', { ...common, bubbles: false }));
+          el.dispatchEvent(new MouseEvent('mouseover', common));
+          el.dispatchEvent(new MouseEvent('mousemove', common));
+        } catch {}
+      }
+
+      function dismissOpenMenu(btn, openedViaPointer) {
+        try {
+          const escOpts = { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true, cancelable: true };
+          const target = document.activeElement || document.body;
+          if (target) target.dispatchEvent(new KeyboardEvent('keydown', escOpts));
+          document.dispatchEvent(new KeyboardEvent('keydown', escOpts));
+        } catch {}
+        try {
+          if (btn && btn.isConnected && btn.getAttribute('aria-expanded') === 'true') {
+            if (openedViaPointer) dispatchPointerClick(btn);
+            else btn.click();
+          }
+        } catch {}
+      }
+
+      function findPluginsSubmenuObserverItem() {
+        try {
+          const bySidecarId = document.querySelectorAll(
+            '[data-testid="plugins-submenu-item"][data-sidecar-id*="gemini-neko-cockpit" i], ' +
+            '[data-testid="plugins-submenu-item"][data-sidecar-id*="neko-cockpit" i]'
+          );
+          for (const el of bySidecarId) {
+            if (!isInsideOwnHud(el) && isElementVisible(el)) return el;
+          }
+          const allItems = document.querySelectorAll('[data-testid="plugins-submenu-item"]');
+          for (const el of allItems) {
+            if (isInsideOwnHud(el) || !isElementVisible(el)) continue;
+            const txt = (el.textContent || '').trim();
+            if (/上下文与额度观察|Gemini\s*猫娘观察台/.test(txt)) return el;
+          }
+        } catch {}
+        return null;
+      }
+
+      async function clickObserverSubmenuItem(item, parentTrigger, openedViaPointer) {
+        if (!item || !item.isConnected) return false;
+        try { item.click(); } catch {}
+        await waitMs(220);
+        if (findVisibleObserverIframe()) return true;
+        if (item.isConnected && isElementVisible(item)) {
+          dispatchPointerClick(item);
+          try { item.click(); } catch {}
+          await waitMs(220);
+          if (findVisibleObserverIframe()) return true;
+        }
+        dismissOpenMenu(parentTrigger, openedViaPointer);
+        await waitMs(40);
+        return Boolean(findVisibleObserverIframe());
+      }
+
+      async function tryOpenViaExactPluginsMenus(seq) {
+        const alreadyVisibleItem = findPluginsSubmenuObserverItem();
+        if (alreadyVisibleItem) {
+          return clickObserverSubmenuItem(alreadyVisibleItem, null, false);
+        }
+
+        const moreBtns = Array.from(document.querySelectorAll('[data-testid="titlebar-more-actions"]'))
+          .filter((el) => !isInsideOwnHud(el) && isElementVisible(el));
+        for (const moreBtn of moreBtns) {
+          if (seq !== sidecarToggleSeq) return false;
+          let openedViaPointer = false;
+          try { moreBtn.click(); } catch {}
+          await waitMs(70);
+          if (seq !== sidecarToggleSeq) {
+            dismissOpenMenu(moreBtn, false);
+            return false;
+          }
+          let subTrigger = document.querySelector('[data-testid="plugins-submenu-trigger"]');
+          if (!subTrigger || !isElementVisible(subTrigger)) {
+            if (moreBtn.getAttribute('aria-expanded') !== 'true') {
+              openedViaPointer = true;
+              dispatchPointerClick(moreBtn);
+              await waitMs(85);
+              if (seq !== sidecarToggleSeq) {
+                dismissOpenMenu(moreBtn, true);
+                return false;
+              }
+              subTrigger = document.querySelector('[data-testid="plugins-submenu-trigger"]');
+            }
+          }
+          if (subTrigger && isElementVisible(subTrigger)) {
+            dispatchHover(subTrigger);
+            await waitMs(90);
+            if (seq !== sidecarToggleSeq) {
+              dismissOpenMenu(moreBtn, openedViaPointer);
+              return false;
+            }
+            let item = findPluginsSubmenuObserverItem();
+            if (!item) {
+              try { subTrigger.click(); } catch {}
+              await waitMs(90);
+              if (seq !== sidecarToggleSeq) {
+                dismissOpenMenu(moreBtn, openedViaPointer);
+                return false;
+              }
+              item = findPluginsSubmenuObserverItem();
+            }
+            if (!item) {
+              dispatchPointerClick(subTrigger);
+              await waitMs(90);
+              if (seq !== sidecarToggleSeq) {
+                dismissOpenMenu(moreBtn, openedViaPointer);
+                return false;
+              }
+              item = findPluginsSubmenuObserverItem();
+            }
+            if (item) {
+              const ok = await clickObserverSubmenuItem(item, moreBtn, openedViaPointer);
+              if (ok) return true;
+              continue;
+            }
+          }
+          dismissOpenMenu(moreBtn, openedViaPointer);
+          await waitMs(45);
+        }
+
+        const directTriggers = Array.from(
+          document.querySelectorAll('[data-testid="new-tab-card-extensions"], [data-testid="overview-panel-row-plugins"]')
+        ).filter((el) => !isInsideOwnHud(el) && isElementVisible(el));
+        for (const trig of directTriggers) {
+          if (seq !== sidecarToggleSeq) return false;
+          const isOverviewRow = trig.getAttribute('data-testid') === 'overview-panel-row-plugins';
+          let openedViaPointer = false;
+          if (isOverviewRow) {
+            dispatchHover(trig);
+            await waitMs(95);
+          } else {
+            try { trig.click(); } catch {}
+            await waitMs(75);
+          }
+          if (seq !== sidecarToggleSeq) {
+            dismissOpenMenu(trig, false);
+            return false;
+          }
+          let item = findPluginsSubmenuObserverItem();
+          if (!item) {
+            openedViaPointer = true;
+            dispatchPointerClick(trig);
+            try { trig.click(); } catch {}
+            await waitMs(90);
+            if (seq !== sidecarToggleSeq) {
+              dismissOpenMenu(trig, true);
+              return false;
+            }
+            item = findPluginsSubmenuObserverItem();
+          }
+          if (item) {
+            const ok = await clickObserverSubmenuItem(item, trig, openedViaPointer);
+            if (ok) return true;
+            continue;
+          }
+          dismissOpenMenu(trig, openedViaPointer);
+          await waitMs(45);
+        }
+
+        return false;
+      }
+
+      async function openSidecarObserverPanel() {
+        const seq = ++sidecarToggleSeq;
+        if (hud.panelMode) {
+          hud.panelMode = '';
+          syncPanelVisibility();
+        }
+
+        const visibleFr = findVisibleObserverIframe();
+        if (visibleFr) {
+          const pinnedBtn = findPinnedTitlebarShortcut();
+          if (pinnedBtn && pinnedBtn.getAttribute('aria-pressed') === 'true') {
+            try { pinnedBtn.click(); } catch {}
+            await waitMs(120);
+            if (seq !== sidecarToggleSeq || !findVisibleObserverIframe()) return;
+          }
+          const closeBtn = findObserverTabCloseButton();
+          if (closeBtn) {
+            try { closeBtn.click(); } catch {}
+            return;
+          }
+          return;
+        }
+
+        if (hud.modalOpen) {
+          try { closeObserverModal(); } catch {}
+          return;
+        }
+
+        const pinnedBtn = findPinnedTitlebarShortcut();
+        if (pinnedBtn) {
+          try { pinnedBtn.click(); } catch {}
+          await waitMs(160);
+          if (seq !== sidecarToggleSeq || findVisibleObserverIframe()) return;
+        }
+
+        const tabEl = findObserverTabControl();
+        if (tabEl) {
+          try { tabEl.click(); } catch {}
+          await waitMs(160);
+          if (seq !== sidecarToggleSeq || findVisibleObserverIframe()) return;
+        }
+
+        const pillEl = findRenderedSidecarChatPill();
+        if (pillEl) {
+          try { pillEl.click(); } catch {}
+          await waitMs(180);
+          if (seq !== sidecarToggleSeq || findVisibleObserverIframe()) return;
+        }
+
+        const openedFromMenu = await tryOpenViaExactPluginsMenus(seq);
+        if (seq !== sidecarToggleSeq || openedFromMenu || findVisibleObserverIframe()) return;
+
+        try { openObserverModal(); } catch {}
+      }
+
+      const isMiddleShortcutEnabled = () => {
+        const mode = hud.prefs.openSidecarShortcut || 'off';
+        return mode === 'middle-click' || mode === 'both';
+      };
+
+      avatarBtn.addEventListener('mousedown', (e) => {
+        if (e.button === 1 && isMiddleShortcutEnabled()) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      });
+
+      avatarBtn.addEventListener('auxclick', (e) => {
+        if (e.button === 1 && isMiddleShortcutEnabled()) {
+          e.preventDefault();
+          e.stopPropagation();
+          openSidecarObserverPanel();
+        }
+      });
+
       avatarBtn.addEventListener('pointerdown', (e) => {
+        if (e.pointerType === 'mouse' && e.button === 1) {
+          if (isMiddleShortcutEnabled()) {
+            e.preventDefault();
+            e.stopPropagation();
+          }
+          return;
+        }
         if (e.pointerType === 'mouse' && e.button !== 0) return;
+        e.preventDefault();
         e.stopPropagation();
         const r = root.getBoundingClientRect();
         drag = {
@@ -2293,13 +4655,15 @@
         if (!drag || e.pointerId !== drag.id) return;
         const dx = e.clientX - drag.sx;
         const dy = e.clientY - drag.sy;
-        if (!drag.moved && dx * dx + dy * dy >= 16) {
+        if (!drag.moved && dx * dx + dy * dy >= 81) {
           drag.moved = true;
           avatarBtn.classList.remove('is-pressed');
           root.classList.add('is-dragging');
+          hud.isDraggingPet = true;
+          syncNativeOverlayState();
         }
         if (!drag.moved) return;
-        setPetLeftTop(drag.ox + dx, drag.oy + dy);
+        setPetLeftTop(drag.ox + dx, drag.oy + dy, { allowOverSidePane: true });
       });
 
       function finishDragOrPoke(e, canceled) {
@@ -2308,15 +4672,21 @@
         drag = null;
         avatarBtn.classList.remove('is-pressed');
         root.classList.remove('is-dragging');
+        const wasDragging = Boolean(hud.isDraggingPet);
+        hud.isDraggingPet = false;
+        if (wasDragging) syncNativeOverlayState();
         try { avatarBtn.releasePointerCapture(e.pointerId); } catch {}
-        if (canceled) return;
+        if (canceled) {
+          if (wasDragging) applyPetPositionFromAnchor();
+          return;
+        }
 
         if (!curDrag.moved && Date.now() - curDrag.t < 750) {
           handleCharacterLeftClick(e);
           return;
         }
 
-        // Quarter-region edge snap flush to viewport border (0px on left/right/bottom)
+        // Quarter-region edge snap flush to viewport border (or chat-pane edge when side pane is open)
         const vw = Math.max(200, window.innerWidth || 1280);
         const vh = Math.max(200, window.innerHeight || 800);
         const sz = hud.prefs.size || 112;
@@ -2324,16 +4694,25 @@
         const cx = r.left + sz / 2;
         const cy = r.top + sz / 2;
 
+        const sideInfo = detectRightSidePane(vw, vh);
+        const effVw = sideInfo.active ? Math.max(200, sideInfo.left) : vw;
+        const rightInset = getRightEdgeInset(vw, vh, sz, sideInfo);
+        const snapRight = cx > effVw * 0.72;
+        const snapLeft = cx < effVw * 0.25;
         let targetL = r.left;
         let targetT = r.top;
-        if (cx < vw * 0.25) targetL = 0;
-        else if (cx > vw * 0.75) targetL = vw - sz;
+        if (snapLeft) targetL = 0;
+        else if (snapRight) targetL = Math.max(0, vw - sz - rightInset);
 
         if (cy < vh * 0.25) targetT = 36;
         else if (cy > vh * 0.75) targetT = vh - sz;
 
         const finalPos = setPetLeftTop(targetL, targetT) || { left: targetL, top: targetT };
         const newAnchor = computeAnchorFromRect(finalPos.left, finalPos.top, sz);
+        if (snapRight) {
+          newAnchor.hAnchor = 'right';
+          newAnchor.hDist = 0;
+        }
         savePrefsPatch({ anchor: newAnchor });
       }
 
@@ -2375,6 +4754,24 @@
             hud.panelMode = '';
             syncPanelVisibility();
             openObserverModal();
+          } else if (act === 'toggle-pin-toolbar') {
+            savePrefsPatch({ pinObserverToolbar: !hud.prefs.pinObserverToolbar });
+            renderSettingsPanel();
+          } else if (act === 'toggle-middle-sidecar') {
+            const curOn = hud.prefs.openSidecarShortcut === 'middle-click' || hud.prefs.openSidecarShortcut === 'both';
+            savePrefsPatch({ openSidecarShortcut: curOn ? 'off' : 'middle-click' });
+            renderSettingsPanel();
+          } else if (act === 'open-daily-tokens') {
+            hud.panelMode = 'daily';
+            hud.dailySelectedDate = '';
+            syncPanelVisibility();
+            loadDailyHeatmapData(true);
+          } else if (act === 'open-daily-modal') {
+            hud.panelMode = '';
+            syncPanelVisibility();
+            openDailyTokensModal();
+          } else if (act === 'refresh-daily') {
+            loadDailyHeatmapData(true);
           } else if (act === 'refresh') {
             refreshTelemetry(true);
           } else if (act === 'restart-app') {
@@ -2385,6 +4782,8 @@
             ipcRenderer.invoke('neko-hud:reset-frames', '').then((res) => {
               if (res && res.ok) {
                 if (res.prefs) hud.prefs = { ...hud.prefs, ...res.prefs };
+                if (res.defaultFrames) hud.defaultFrames = res.defaultFrames;
+                if (res.builtinSkins) hud.builtinSkins = res.builtinSkins;
                 if (res.frames) hud.frames = res.frames;
                 updatePetFrameSrcs();
                 renderSettingsPanel();
@@ -2399,25 +4798,66 @@
           } else if (act === 'test-sound') {
             if (!hud.prefs.soundEnabled) savePrefsPatch({ soundEnabled: true });
             warmActiveSounds();
-            playPokeReleaseSound(false);
-          } else if (act === 'pick-audio') {
-            ipcRenderer.invoke('neko-hud:pick-audio').then((res) => {
+            if ((hud.prefs.soundSet || 'boing') === 'custom') {
+              const hasPress = Boolean(getCustomSoundAsset('press'));
+              const hasRelease = Boolean(getCustomSoundAsset('release'));
+              if (hasPress && hasRelease) {
+                playPressSound();
+                playPokeReleaseSound(false);
+              } else if (hasPress) {
+                playPressSound();
+              } else {
+                playPokeReleaseSound(false);
+              }
+            } else {
+              playPokeReleaseSound(false);
+            }
+          } else if (act === 'reset-audio-all') {
+            ipcRenderer.invoke('neko-hud:reset-audio', '').then((res) => {
               if (res && res.ok) {
                 if (res.prefs) hud.prefs = { ...hud.prefs, ...res.prefs };
-                if (res.customAudio) {
-                  hud.customAudio = res.customAudio;
-                  delete decodedAudio.custom;
-                  delete decodingAudio.custom;
-                  warmActiveSounds();
-                  playPokeReleaseSound(false);
+                if (res.customSounds) hud.customSounds = res.customSounds;
+                hud.customAudio = res.customAudio || null;
+                for (const k of ['custom', 'custom_press', 'custom_release', 'custom_complete', 'custom_review']) {
+                  delete decodedAudio[k];
+                  delete decodingAudio[k];
                 }
                 renderSettingsPanel();
               }
             }).catch(() => {});
+          } else if (act === 'toggle-avoid-side-pane') {
+            const nextAvoid = hud.prefs.avoidSidePane === false;
+            if (!nextAvoid) {
+              hud.nativeSidePane = { active: false, left: 0, rightInset: 0, top: 0, bottom: 0, ts: 0 };
+              hud.lastSidePaneInset = 0;
+            }
+            savePrefsPatch({ avoidSidePane: nextAvoid });
+            applyPetPositionFromAnchor();
+            renderSettingsPanel();
+            if (nextAvoid && typeof hud.refreshNativeSidePane === 'function') {
+              hud.refreshNativeSidePane(true);
+            }
+          } else if (act === 'toggle-avoid-scrollbar') {
+            savePrefsPatch({ avoidScrollbar: !hud.prefs.avoidScrollbar });
+            applyPetPositionFromAnchor();
+            renderSettingsPanel();
           } else if (act === 'toggle-statsbar') {
             savePrefsPatch({ showStatsBar: hud.prefs.showStatsBar === false });
             mountStatsBarOnly();
             updateStatsBar();
+            renderSettingsPanel();
+          } else if (act === 'toggle-review-alert') {
+            savePrefsPatch({ reviewAlertEnabled: hud.prefs.reviewAlertEnabled === false });
+            syncReviewAlertState();
+            updatePetPoseDom();
+            renderSettingsPanel();
+          } else if (act === 'toggle-review-sound') {
+            const next = hud.prefs.reviewAlertSound === false;
+            savePrefsPatch({ reviewAlertSound: next });
+            if (next) {
+              warmActiveSounds();
+              playReviewAlertSound();
+            }
             renderSettingsPanel();
           } else if (act === 'toggle-turn-bubble') {
             savePrefsPatch({ turnCostBubble: hud.prefs.turnCostBubble === false });
@@ -2429,6 +4869,14 @@
             savePrefsPatch({ completionSound: !hud.prefs.completionSound });
             renderSettingsPanel();
           }
+          return;
+        }
+
+        const ghCellEl = e.target && e.target.closest ? e.target.closest('[data-gn-gh-date]') : null;
+        if (ghCellEl) {
+          e.stopPropagation();
+          const dk = ghCellEl.getAttribute('data-gn-gh-date');
+          if (dk) updateDailyHeatmapSelection(dk);
           return;
         }
 
@@ -2452,6 +4900,51 @@
           return;
         }
 
+        const bubbleFontEl = e.target && e.target.closest ? e.target.closest('[data-gn-bubble-font]') : null;
+        if (bubbleFontEl) {
+          e.stopPropagation();
+          const nextScale = Math.max(0.75, Math.min(1.6, Math.round(Number(bubbleFontEl.getAttribute('data-gn-bubble-font')) * 100) / 100));
+          savePrefsPatch({ bubbleFontScale: nextScale });
+          renderSettingsPanel();
+          return;
+        }
+
+        const bubbleFontStepEl = e.target && e.target.closest ? e.target.closest('[data-gn-bubble-font-step]') : null;
+        if (bubbleFontStepEl) {
+          e.stopPropagation();
+          const cur = Math.max(0.75, Math.min(1.6, Number(hud.prefs.bubbleFontScale) || 1));
+          const delta = Number(bubbleFontStepEl.getAttribute('data-gn-bubble-font-step')) || 0;
+          const nextScale = Math.max(0.75, Math.min(1.6, Math.round((cur + delta) * 100) / 100));
+          savePrefsPatch({ bubbleFontScale: nextScale });
+          renderSettingsPanel();
+          return;
+        }
+
+        const autoHideOffEl = e.target && e.target.closest ? e.target.closest('[data-gn-autohide-off]') : null;
+        if (autoHideOffEl) {
+          e.stopPropagation();
+          const key = autoHideOffEl.getAttribute('data-gn-autohide-off') === 'turnCostAutoHideSec' ? 'turnCostAutoHideSec' : 'bubbleAutoHideSec';
+          savePrefsPatch({ [key]: 0 });
+          if (key === 'bubbleAutoHideSec' && (hud.bubbleStage === 1 || hud.bubbleStage === 2)) {
+            clearPokeBubbleTimer();
+          } else if (key === 'turnCostAutoHideSec' && hud.bubbleStage === 3) {
+            clearTurnBubbleTimer();
+            renderThoughtBubbleContent(false);
+          }
+          renderSettingsPanel();
+          return;
+        }
+
+        const bubbleStyleEl = e.target && e.target.closest ? e.target.closest('[data-gn-bubble-style]') : null;
+        if (bubbleStyleEl) {
+          e.stopPropagation();
+          const st = bubbleStyleEl.getAttribute('data-gn-bubble-style') === 'bars' ? 'bars' : 'text';
+          savePrefsPatch({ bubbleStyle: st });
+          if (hud.bubbleStage === 1) renderThoughtBubbleContent(false);
+          renderSettingsPanel();
+          return;
+        }
+
         const pickFrameEl = e.target && e.target.closest ? e.target.closest('[data-gn-pick-frame]') : null;
         if (pickFrameEl) {
           e.stopPropagation();
@@ -2464,8 +4957,12 @@
                 updatePetFrameSrcs();
               }
               renderSettingsPanel();
+            } else if (res && !res.canceled) {
+              showSettingsNotice(res.error || '打开图片选择器失败');
             }
-          }).catch(() => {});
+          }).catch((err) => {
+            showSettingsNotice((err && err.message) || '打开图片选择器失败');
+          });
           return;
         }
 
@@ -2480,6 +4977,86 @@
               renderSettingsPanel();
             });
           }
+          return;
+        }
+
+        const skinEl = e.target && e.target.closest ? e.target.closest('[data-gn-skin]') : null;
+        if (skinEl) {
+          e.stopPropagation();
+          const nextSkin = skinEl.getAttribute('data-gn-skin') === 'heterochromia' ? 'heterochromia' : 'purple';
+          hud.prefs.skin = nextSkin;
+          applyBuiltinSkinFrames(nextSkin);
+          savePrefsPatch({ skin: nextSkin });
+          renderSettingsPanel();
+          return;
+        }
+
+        const pickAudioEl = e.target && e.target.closest ? e.target.closest('[data-gn-pick-audio]') : null;
+        if (pickAudioEl) {
+          e.stopPropagation();
+          const slot = pickAudioEl.getAttribute('data-gn-pick-audio') || 'release';
+          ipcRenderer.invoke('neko-hud:pick-audio', slot).then((res) => {
+            if (res && res.ok) {
+              if (res.prefs) hud.prefs = { ...hud.prefs, ...res.prefs };
+              if (res.customSounds) hud.customSounds = res.customSounds;
+              hud.customAudio = res.customAudio || null;
+              delete decodedAudio[`custom_${slot}`];
+              delete decodingAudio[`custom_${slot}`];
+              if (slot === 'release') {
+                delete decodedAudio.custom;
+                delete decodingAudio.custom;
+              }
+              warmActiveSounds();
+              previewSoundSlot(slot);
+              renderSettingsPanel();
+            } else if (res && !res.canceled) {
+              showSettingsNotice(res.error || '打开音频选择器失败');
+            }
+          }).catch((err) => {
+            showSettingsNotice((err && err.message) || '打开音频选择器失败');
+          });
+          return;
+        }
+
+        const testAudioEl = e.target && e.target.closest ? e.target.closest('[data-gn-test-audio]') : null;
+        if (testAudioEl) {
+          e.stopPropagation();
+          const slot = testAudioEl.getAttribute('data-gn-test-audio') || 'release';
+          previewSoundSlot(slot);
+          return;
+        }
+
+        const resetAudioEl = e.target && e.target.closest ? e.target.closest('[data-gn-reset-audio]') : null;
+        if (resetAudioEl) {
+          e.stopPropagation();
+          const slot = resetAudioEl.getAttribute('data-gn-reset-audio') || 'release';
+          ipcRenderer.invoke('neko-hud:reset-audio', slot).then((res) => {
+            if (res && res.ok) {
+              if (res.prefs) hud.prefs = { ...hud.prefs, ...res.prefs };
+              if (res.customSounds) hud.customSounds = res.customSounds;
+              hud.customAudio = res.customAudio || null;
+              delete decodedAudio[`custom_${slot}`];
+              delete decodingAudio[`custom_${slot}`];
+              if (slot === 'release') {
+                delete decodedAudio.custom;
+                delete decodingAudio.custom;
+              }
+              renderSettingsPanel();
+            }
+          }).catch(() => {});
+          return;
+        }
+
+        const forgetAccEl = e.target && e.target.closest ? e.target.closest('[data-gn-forget-account]') : null;
+        if (forgetAccEl) {
+          e.stopPropagation();
+          const email = forgetAccEl.getAttribute('data-gn-forget-account') || '';
+          ipcRenderer.invoke('neko-hud:forget-account', email).then((res) => {
+            if (res && res.ok && hud.state) {
+              hud.state.accountQuotas = Array.isArray(res.accountQuotas) ? res.accountQuotas : [];
+              renderTelemetryCard();
+            }
+          }).catch(() => {});
           return;
         }
 
@@ -2508,6 +5085,17 @@
           };
           savePrefsPatch({ anchor });
           renderSettingsPanel();
+        }
+      });
+
+      root.addEventListener('mouseover', (e) => {
+        if (hud.panelMode !== 'daily') return;
+        const ghCellEl = e.target && e.target.closest ? e.target.closest('[data-gn-gh-date]') : null;
+        if (ghCellEl) {
+          const dk = ghCellEl.getAttribute('data-gn-gh-date');
+          if (dk && dk !== hud.dailySelectedDate) {
+            updateDailyHeatmapSelection(dk);
+          }
         }
       });
 
@@ -2547,10 +5135,33 @@
           hud.prefs.volume = Math.round(val) / 100;
           const lbl = root.querySelector('[data-gn-val="volume"]');
           if (lbl) lbl.textContent = `${val}%`;
+        } else if (kind === 'scrollbarMargin') {
+          root.classList.add('is-resizing');
+          hud.prefs.scrollbarMargin = val;
+          const lbl = root.querySelector('[data-gn-val="scrollbarMargin"]');
+          if (lbl) lbl.textContent = `${val}px`;
+          applyPetPositionFromAnchor();
         }
       });
 
       root.addEventListener('change', (e) => {
+        const autoHideInput = e.target && e.target.closest ? e.target.closest('[data-gn-autohide-input]') : null;
+        if (autoHideInput) {
+          const key = autoHideInput.getAttribute('data-gn-autohide-input') === 'turnCostAutoHideSec' ? 'turnCostAutoHideSec' : 'bubbleAutoHideSec';
+          const raw = Number(autoHideInput.value);
+          const nextSec = Number.isFinite(raw) ? (raw <= 0 ? 0 : Math.min(60, Math.round(raw))) : (key === 'turnCostAutoHideSec' ? 10 : 8);
+          savePrefsPatch({ [key]: nextSec });
+          if (key === 'bubbleAutoHideSec' && (hud.bubbleStage === 1 || hud.bubbleStage === 2)) {
+            if (nextSec <= 0) clearPokeBubbleTimer();
+            else schedulePokeBubbleAutoHide();
+          } else if (key === 'turnCostAutoHideSec' && hud.bubbleStage === 3) {
+            if (nextSec <= 0) clearTurnBubbleTimer();
+            else scheduleTurnBubbleAutoHide();
+            renderThoughtBubbleContent(false);
+          }
+          renderSettingsPanel();
+          return;
+        }
         const range = e.target && e.target.closest ? e.target.closest('[data-gn-range]') : null;
         if (!range) return;
         root.classList.remove('is-resizing');
@@ -2562,6 +5173,8 @@
           savePrefsPatch({ opacity: Math.round(val) / 100 });
         } else if (kind === 'volume') {
           savePrefsPatch({ volume: Math.round(val) / 100 });
+        } else if (kind === 'scrollbarMargin') {
+          savePrefsPatch({ scrollbarMargin: val });
         }
       });
 
@@ -2672,6 +5285,37 @@
           handleRestartAppClick();
           return;
         }
+        const statsFsEl = e.target && e.target.closest ? e.target.closest('[data-gn-stats-fs]') : null;
+        if (statsFsEl) {
+          e.stopPropagation();
+          const raw = Number(statsFsEl.getAttribute('data-gn-stats-fs'));
+          const nextFs = Number.isFinite(raw) ? Math.max(9, Math.min(16, Math.round(raw * 2) / 2)) : 10.5;
+          savePrefsPatch({ statsBarFontSize: nextFs });
+          renderObserverModal();
+          return;
+        }
+        const statsFsStepEl = e.target && e.target.closest ? e.target.closest('[data-gn-stats-fs-step]') : null;
+        if (statsFsStepEl) {
+          e.stopPropagation();
+          const cur = Math.max(9, Math.min(16, Math.round((Number(hud.prefs.statsBarFontSize) || 10.5) * 2) / 2));
+          const delta = Number(statsFsStepEl.getAttribute('data-gn-stats-fs-step')) || 0;
+          const nextFs = Math.max(9, Math.min(16, Math.round((cur + delta) * 2) / 2));
+          savePrefsPatch({ statsBarFontSize: nextFs });
+          renderObserverModal();
+          return;
+        }
+        const forgetModalAccEl = e.target && e.target.closest ? e.target.closest('[data-gn-forget-account]') : null;
+        if (forgetModalAccEl) {
+          e.stopPropagation();
+          const email = forgetModalAccEl.getAttribute('data-gn-forget-account') || '';
+          ipcRenderer.invoke('neko-hud:forget-account', email).then((res) => {
+            if (res && res.ok && hud.state) {
+              hud.state.accountQuotas = Array.isArray(res.accountQuotas) ? res.accountQuotas : [];
+              renderObserverModal();
+            }
+          }).catch(() => {});
+          return;
+        }
         if (e.target === modal || e.target.closest('[data-gn-close-modal]')) {
           closeObserverModal();
         }
@@ -2710,11 +5354,13 @@
     }
 
     async function openObserverModal() {
+      if (hud.dailyModalOpen) closeDailyTokensModal();
       const modal = ensureObserverModal();
       if (!modal) return;
       syncActiveConversation();
       hud.modalOpen = true;
       modal.classList.add('is-open');
+      syncNativeOverlayState();
       const activeId = detectActiveConvId();
       hud.modalConvId = activeId;
       hud.modalBreakdown = null;
@@ -2741,6 +5387,7 @@
       hud.modalOpen = false;
       const modal = document.getElementById(IDS.modal);
       if (modal) modal.classList.remove('is-open');
+      syncNativeOverlayState();
     }
 
     function renderObserverModal() {
@@ -2788,10 +5435,42 @@
         }
       }
 
-      const rawHit = (bd && bd.cacheHitPct !== undefined) ? bd.cacheHitPct : (modalConv ? modalConv.cacheHitPct : null);
+      const rawHit = (bd && bd.cacheHitPct !== undefined && bd.cacheHitPct !== null) ? bd.cacheHitPct : (modalConv ? modalConv.cacheHitPct : null);
       const hitText = rawHit !== null && rawHit !== undefined ? `${rawHit}%` : '—';
+      const latestHitVal = (bd && bd.latestCacheHitPct != null) ? bd.latestCacheHitPct : (modalConv && modalConv.latestCacheHitPct != null ? modalConv.latestCacheHitPct : null);
+      const cumHitVal = (bd && bd.cumulativeCacheHitPct != null) ? bd.cumulativeCacheHitPct : (modalConv && modalConv.cumulativeCacheHitPct != null ? modalConv.cumulativeCacheHitPct : null);
+      const hitSubText = [
+        latestHitVal != null ? `最新 ${latestHitVal}%` : '',
+        cumHitVal != null ? `全程 ${cumHitVal}%` : ''
+      ].filter(Boolean).join(' · ');
+      const curSpd = (bd && bd.tokPerSec) || (modalConv && modalConv.tokPerSec) || 0;
+      const curTtftMs = (bd && bd.ttftMs) || (modalConv && modalConv.ttftMs) || 0;
+      const curEffSpd = (bd && bd.effectiveTokPerSec) || (modalConv && modalConv.effectiveTokPerSec) || 0;
+      const spdSubText = [
+        curTtftMs > 0 ? `TTFT ${(curTtftMs / 1000).toFixed(1)}s` : '',
+        (curEffSpd > 0 && curEffSpd !== curSpd) ? `含首字 ${curEffSpd}` : ''
+      ].filter(Boolean).join(' · ');
+      const curStatsFs = Math.max(9, Math.min(16, Math.round((Number(hud.prefs.statsBarFontSize) || 10.5) * 2) / 2));
 
       const bodyHtml = `
+        <div class="gn-box" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:8px 12px;">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span class="gn-ico-label" style="font-size:12px;font-weight:500;">${gnIcon('type', 13)}<span>底部统计栏字体</span></span>
+            <span class="gn-mono" data-gn-val="statsBarFontSize" style="font-size:11px;color:var(--muted-foreground,#8e8e93);">${curStatsFs}px</span>
+          </div>
+          <div class="gn-chip-row" style="margin-top:0;">
+            <button type="button" class="gn-chip" data-gn-stats-fs-step="-0.5" title="缩小底部字体">－</button>
+            ${[
+              [10, '小'],
+              [10.5, '默认'],
+              [12, '中'],
+              [13.5, '大'],
+              [15, '超大']
+            ].map(([sz, lbl]) => `<button type="button" class="gn-chip ${Math.abs(curStatsFs - sz) < 0.1 ? 'is-active' : ''}" data-gn-stats-fs="${sz}">${lbl}</button>`).join('')}
+            <button type="button" class="gn-chip" data-gn-stats-fs-step="0.5" title="放大底部字体">＋</button>
+          </div>
+        </div>
+
         <div class="gn-stat-cards">
           <div class="gn-kpi">
             <div class="gn-kv-k">轮次 / 步数</div>
@@ -2804,10 +5483,12 @@
           <div class="gn-kpi">
             <div class="gn-kv-k">精准缓存命中率</div>
             <div class="gn-kv-v gn-mono" style="font-size:14px;white-space:nowrap;color:color-mix(in srgb,#0284c7 72%,currentColor);">${hitText}</div>
+            ${hitSubText ? `<div class="gn-kv-k gn-mono" style="font-size:10px;margin-top:2px;">${esc(hitSubText)}</div>` : ''}
           </div>
           <div class="gn-kpi">
             <div class="gn-kv-k">实时生成速度</div>
-            <div class="gn-kv-v gn-mono" style="font-size:14px;white-space:nowrap;">${((bd && bd.tokPerSec) || (modalConv && modalConv.tokPerSec) || 0)} tok/s</div>
+            <div class="gn-kv-v gn-mono" style="font-size:14.5px;">${curSpd} tok/s</div>
+            ${spdSubText ? `<div class="gn-kv-k gn-mono" style="font-size:10px;margin-top:2px;">${esc(spdSubText)}</div>` : ''}
           </div>
         </div>
 
@@ -2818,33 +5499,78 @@
               const gp = curTok > 0 ? Math.min(100, Math.round((g.numTokens / curTok) * 1000) / 10) : 0;
               return `
                 <div class="gn-bar-row">
-                  <div class="gn-bar-meta"><span>${esc(g.name)}</span><span class="gn-mono">${fmtTok(g.numTokens)} tok (${gp}%)</span></div>
-                  <div class="gn-bar-track"><div class="gn-bar-fill" style="width:${Math.max(2, gp)}%;background:#8b5cf6;"></div></div>
+                  <div class="gn-bar-meta"><span style="color:var(--foreground,#e4e4e7);">${esc(g.name)}</span><span class="gn-mono" style="color:var(--muted-foreground,#a1a1aa);">${fmtTok(g.numTokens)} tok (${gp}%)</span></div>
+                  <div class="gn-bar-track"><div class="gn-bar-fill" style="width:${Math.max(1.5, gp)}%;background:color-mix(in srgb, var(--foreground, #e4e4e7) 68%, transparent);"></div></div>
                 </div>`;
             }).join('')}
           </div>
         ` : ''}
 
-        ${groups.length > 0 ? `
+        ${(groups.length > 0 || getOtherRememberedAccounts().length > 0) ? `
           <div class="gn-box">
-            <div class="gn-box-title"><span class="gn-ico-label">${gnIcon('zap', 13)}<span>模型额度与重置时间</span></span><span style="font-size:11.5px;opacity:.75;">${esc((modalConv && modalConv.modelLabel) || '')}</span></div>
-            <div class="gn-quota-grid">
-              ${groups.map((g) => `
-                <div class="gn-quota-col">
-                  <div style="font-size:11.5px;font-weight:700;margin-bottom:5px;">${esc(g.label)}</div>
-                  ${(g.buckets || []).map((b) => {
-                    const rem = b.remainingPct ?? 0;
-                    const col = pctColor(rem, true);
+            <div class="gn-box-title"><span class="gn-ico-label">${gnIcon('zap', 13)}<span>模型额度与重置时间</span></span><span style="font-size:11px;color:var(--muted-foreground,#8e8e93);font-weight:400;">${esc((modalConv && modalConv.modelLabel) || '')}</span></div>
+            ${groups.length > 0 ? `
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px;">
+                ${groups.map((g) => `
+                  <div style="padding:10px 11px;border-radius:8px;background:color-mix(in srgb, var(--foreground, #fff) 3%, transparent);border:1px solid var(--border, rgba(255,255,255,0.07));">
+                    <div style="font-size:11.5px;font-weight:600;margin-bottom:7px;">${esc(g.label)}</div>
+                    ${(g.buckets || []).map((b) => {
+                      const rem = b.remainingPct ?? 0;
+                      const col = pctColor(rem, true);
+                      const winText = b.windowLabel === '5-hour'
+                        ? '5h 额度'
+                        : (b.windowLabel === 'Weekly' ? '周额度' : (b.windowLabel || 'Quota'));
+                      return `
+                        <div class="gn-bar-row">
+                          <div class="gn-bar-meta"><span>${esc(winText)}</span><span class="gn-mono" style="color:${col};">${rem}%</span></div>
+                          <div class="gn-bar-track"><div class="gn-bar-fill" style="width:${Math.max(2, rem)}%;background:${col};"></div></div>
+                          <div style="font-size:9.5px;opacity:.6;text-align:right;">${esc(fmtResetCountdown(b.resetMs || b.resetAtIso || b.resetAtMs))}</div>
+                        </div>`;
+                    }).join('')}
+                  </div>
+                `).join('')}
+              </div>
+            ` : ''}
+            ${getOtherRememberedAccounts().length > 0 ? `
+              <div class="gn-other-accounts" style="margin-top:10px;padding-top:8px;">
+                <div class="gn-other-accounts-title gn-ico-label" style="font-size:11px;margin-bottom:6px;">${gnIcon('users', 13)}<span>已记住的其他账号 (${getOtherRememberedAccounts().length})</span></div>
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;">
+                  ${getOtherRememberedAccounts().map((acc) => {
+                    const ago = fmtRelativeAgo(acc.updatedAtMs);
+                    const accGroups = Array.isArray(acc.groups) ? acc.groups : [];
                     return `
-                      <div class="gn-bar-row">
-                        <div class="gn-bar-meta"><span>${esc(b.windowLabel)}</span><span class="gn-mono" style="color:${col};">${rem}%</span></div>
-                        <div class="gn-bar-track"><div class="gn-bar-fill" style="width:${Math.max(2, rem)}%;background:${col};"></div></div>
-                        <div style="font-size:11px;opacity:.65;text-align:right;">${esc(fmtResetCountdown(b.resetMs || b.resetAtIso || b.resetAtMs))}</div>
+                      <div class="gn-other-acc-card" style="padding:8px;margin-bottom:0;">
+                        <div class="gn-other-acc-head" style="margin-bottom:4px;">
+                          <span class="gn-other-acc-email" style="font-size:11px;" title="${esc(acc.email)}">${esc(acc.email)}</span>
+                          <span style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
+                            ${acc.planName ? `<span style="font-size:9.5px;opacity:.68;">${esc(acc.planName)}</span>` : ''}
+                            ${ago ? `<span style="font-size:9.5px;opacity:.55;">${esc(ago)}</span>` : ''}
+                            <button type="button" class="gn-del-btn" data-gn-forget-account="${esc(acc.email)}" title="移除此账号记录">×</button>
+                          </span>
+                        </div>
+                        ${accGroups.map((g) => {
+                          const shortLbl = String(g.label || 'Quota').replace(/\s*models?\s*/gi, '').trim();
+                          return (g.buckets || []).map((b) => {
+                            const rem = typeof b.remainingPct === 'number' ? b.remainingPct : null;
+                            if (rem === null) return '';
+                            const winText = b.windowKind === '5h' || b.windowLabel === '5-hour'
+                              ? '5h'
+                              : (b.windowKind === 'weekly' || b.windowLabel === 'Weekly' ? '周' : (b.windowLabel || ''));
+                            const st = fmtAccountResetStatus(b.resetMs || b.resetAtMs || b.resetAtIso);
+                            const col = st.expired ? '#10b981' : pctColor(rem, true);
+                            return `
+                              <div class="gn-bar-row" style="margin-bottom:4px;">
+                                <div class="gn-bar-meta" style="font-size:10.5px;"><span>${esc(shortLbl)} ${esc(winText)}</span><span class="gn-mono" style="color:${col};font-weight:700;">剩 ${rem}%</span></div>
+                                <div class="gn-bar-track"><div class="gn-bar-fill" style="width:${Math.max(2, rem)}%;background:${col};"></div></div>
+                                ${st.text ? `<div class="${st.expired ? 'gn-reset-expired' : ''}" style="font-size:9.5px;text-align:right;${st.expired ? '' : 'opacity:.65;'}">${esc(st.text)}</div>` : ''}
+                              </div>`;
+                          }).join('');
+                        }).join('')}
                       </div>`;
                   }).join('')}
                 </div>
-              `).join('')}
-            </div>
+              </div>
+            ` : ''}
           </div>
         ` : ''}
 
@@ -2905,6 +5631,197 @@
       }
     }
 
+    // ---- Component C: Daily Token Usage Modal ----
+    function ensureDailyTokensModal() {
+      let modal = document.getElementById(IDS.dailyModal);
+      if (modal || !document.body) return modal;
+      modal = document.createElement('div');
+      modal.id = IDS.dailyModal;
+      modal.innerHTML = `
+        <div class="gn-modal-card">
+          <div class="gn-modal-head">
+            <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;flex-wrap:wrap;">
+              <span class="gn-ico-label" style="font-size:13.5px;font-weight:600;white-space:nowrap;">${gnIcon('calendar', 13)}<span>每日 Token 使用量</span></span>
+              <div style="display:flex;align-items:center;gap:4px;">
+                <button type="button" class="gn-chip" data-gn-daily-days="7">近 7 天</button>
+                <button type="button" class="gn-chip" data-gn-daily-days="14">近 14 天</button>
+                <button type="button" class="gn-chip" data-gn-daily-days="30">近 30 天</button>
+              </div>
+            </div>
+            <div style="display:flex;align-items:center;gap:4px;">
+              <button type="button" class="gn-chip" data-gn-daily-refresh="1">${gnIcon('refresh-cw', 13)}<span>刷新</span></button>
+              <button type="button" class="gn-icon-btn" data-gn-close-daily="1" title="关闭 (Esc)">${gnIcon('close', 13)}</button>
+            </div>
+          </div>
+          <div class="gn-modal-body" id="gn-daily-modal-body"></div>
+        </div>
+      `;
+      modal.addEventListener('click', (e) => {
+        if (e.target === modal || e.target.closest('[data-gn-close-daily]')) {
+          closeDailyTokensModal();
+          return;
+        }
+        const rangeBtn = e.target.closest('[data-gn-daily-days]');
+        if (rangeBtn) {
+          const nextDays = Number(rangeBtn.getAttribute('data-gn-daily-days')) || 14;
+          if (nextDays !== hud.dailyDays) {
+            hud.dailyDays = nextDays;
+            loadDailyTokensData(false);
+          }
+          return;
+        }
+        if (e.target.closest('[data-gn-daily-refresh]')) {
+          loadDailyTokensData(true);
+        }
+      });
+      document.body.appendChild(modal);
+      return modal;
+    }
+
+    async function loadDailyTokensData(forceRefresh = false) {
+      const reqDays = hud.dailyDays || 14;
+      const seq = ++hud.dailyModalSeq;
+      hud.dailyLoading = true;
+      renderDailyTokensModal();
+      try {
+        const res = await ipcRenderer.invoke('neko-hud:get-daily-tokens', reqDays, Boolean(forceRefresh));
+        if (seq === hud.dailyModalSeq && hud.dailyDays === reqDays && res && res.ok) {
+          hud.dailyData = res;
+        }
+      } catch {} finally {
+        if (seq === hud.dailyModalSeq) {
+          hud.dailyLoading = false;
+          renderDailyTokensModal();
+        }
+      }
+    }
+
+    async function openDailyTokensModal() {
+      if (hud.modalOpen) closeObserverModal();
+      const modal = ensureDailyTokensModal();
+      if (!modal) return;
+      hud.dailyModalOpen = true;
+      modal.classList.add('is-open');
+      syncNativeOverlayState();
+      renderDailyTokensModal();
+      await loadDailyTokensData(true);
+    }
+
+    function closeDailyTokensModal() {
+      hud.dailyModalOpen = false;
+      const modal = document.getElementById(IDS.dailyModal);
+      if (modal) modal.classList.remove('is-open');
+      syncNativeOverlayState();
+    }
+
+    function renderDailyTokensModal() {
+      const modal = document.getElementById(IDS.dailyModal);
+      if (!modal || !hud.dailyModalOpen) return;
+
+      const rangeBtns = modal.querySelectorAll('[data-gn-daily-days]');
+      for (const btn of rangeBtns) {
+        const d = Number(btn.getAttribute('data-gn-daily-days'));
+        btn.classList.toggle('is-active', d === (hud.dailyDays || 14));
+      }
+
+      const bodyEl = modal.querySelector('#gn-daily-modal-body');
+      if (!bodyEl) return;
+
+      const data = hud.dailyData;
+      if (!data) {
+        bodyEl.innerHTML = `<div class="gn-box" style="text-align:center;padding:24px 12px;opacity:.78;">${hud.dailyLoading ? '正在统计本地会话的每日 Token 使用量…' : '暂无每日 Token 统计数据'}</div>`;
+        return;
+      }
+
+      const today = data.today || { totalTokens: 0, inputTokens: 0, cacheReadTokens: 0, outputTokens: 0, rounds: 0, conversations: 0 };
+      const yesterday = data.yesterday || { totalTokens: 0, inputTokens: 0, cacheReadTokens: 0, outputTokens: 0, rounds: 0, conversations: 0 };
+      const rs = data.rangeSummary || { days: hud.dailyDays, totalTokens: 0, activeDays: 0, avgPerActiveDay: 0, peakTokens: 0, cacheHitPct: null };
+      const all = data.allTimeSummary || { totalTokens: 0, activeDays: 0 };
+      const days = Array.isArray(data.days) ? data.days : [];
+      const maxDayTokens = Math.max(1, Number(rs.peakTokens) || 0, ...days.map((d) => Number(d.totalTokens) || 0));
+
+      const bodyHtml = `
+        <div class="gn-stat-cards">
+          <div class="gn-box">
+            <div class="gn-kv-k">今日已用 Token</div>
+            <div class="gn-kv-v gn-mono" style="font-size:14.5px;color:var(--foreground,#ededed);">${fmtTok(today.totalTokens)}</div>
+            <div class="gn-kv-k" style="margin-top:3px;">${today.conversations || 0} 对话 · ${today.rounds || 0} 轮</div>
+          </div>
+          <div class="gn-box">
+            <div class="gn-kv-k">昨日使用 Token</div>
+            <div class="gn-kv-v gn-mono" style="font-size:14.5px;">${fmtTok(yesterday.totalTokens)}</div>
+            <div class="gn-kv-k" style="margin-top:3px;">${yesterday.conversations || 0} 对话 · ${yesterday.rounds || 0} 轮</div>
+          </div>
+          <div class="gn-box">
+            <div class="gn-kv-k">近 ${rs.days} 天累计</div>
+            <div class="gn-kv-v gn-mono" style="font-size:14.5px;color:#60a5fa;">${fmtTok(rs.totalTokens)}</div>
+            <div class="gn-kv-k" style="margin-top:3px;">活跃 ${rs.activeDays}/${rs.days} 天${rs.cacheHitPct !== null ? ` · 命中 ${rs.cacheHitPct}%` : ''}</div>
+          </div>
+          <div class="gn-box">
+            <div class="gn-kv-k">活跃日均消耗</div>
+            <div class="gn-kv-v gn-mono" style="font-size:14.5px;color:#34d399;">${fmtTok(rs.avgPerActiveDay)}</div>
+            <div class="gn-kv-k" style="margin-top:3px;">历史总计 ${fmtTok(all.totalTokens)}</div>
+          </div>
+        </div>
+
+        <div class="gn-box">
+          <div class="gn-box-title">
+            <span class="gn-ico-label">${gnIcon('calendar', 13)}<span>最近 ${rs.days} 天每日明细${hud.dailyLoading ? ' (同步中…)' : ''}</span></span>
+            <div class="gn-daily-legend">
+              <span><i class="gn-daily-dot" style="background:#60a5fa;"></i>缓存读</span>
+              <span><i class="gn-daily-dot" style="background:color-mix(in srgb, var(--foreground, #e4e4e7) 65%, transparent);"></i>新输入</span>
+              <span><i class="gn-daily-dot" style="background:#34d399;"></i>输出</span>
+            </div>
+          </div>
+          ${days.length > 0 ? days.map((d) => {
+            const tot = Number(d.totalTokens) || 0;
+            const barTotalPct = tot > 0 ? Math.max(2, Math.round((tot / maxDayTokens) * 1000) / 10) : 0;
+            const cacheW = tot > 0 ? Math.round(((d.cacheReadTokens || 0) / tot) * barTotalPct * 10) / 10 : 0;
+            const inW = tot > 0 ? Math.round(((d.inputTokens || 0) / tot) * barTotalPct * 10) / 10 : 0;
+            const outW = Math.max(0, Math.round((barTotalPct - cacheW - inW) * 10) / 10);
+            const tag = d.isToday ? '今天' : (d.isYesterday ? '昨天' : d.weekday);
+            const hitStr = d.cacheHitPct !== null && d.cacheHitPct !== undefined ? `命中 ${d.cacheHitPct}%` : '';
+            const modelStr = d.topModel ? `主力 ${d.topModel}` : '';
+            const subAgentStr = d.subagentTokens > 0 ? `含子代理 ${fmtTok(d.subagentTokens)}` : '';
+            return `
+              <div class="gn-daily-row ${d.isToday ? 'is-today' : ''}">
+                <div class="gn-daily-row-top">
+                  <div class="gn-daily-date">
+                    <span class="gn-mono">${esc(d.date)}</span>
+                    <span class="gn-daily-tag">${esc(tag)}</span>
+                    ${tot > 0 || d.rounds > 0 ? `<span style="font-size:10.5px;font-weight:500;opacity:.75;">${d.conversations || 0}会话 · ${d.rounds || 0}轮 · ${d.steps || 0}步</span>` : '<span style="font-size:10.5px;font-weight:500;opacity:.45;">无记录</span>'}
+                  </div>
+                  <div class="gn-mono" style="font-weight:800;font-size:12.5px;${tot === 0 ? 'opacity:.45;' : ''}">${tot > 0 ? `${fmtTok(tot)} tok` : '0 tok'}</div>
+                </div>
+                <div class="gn-daily-bar-wrap">
+                  ${cacheW > 0 ? `<div class="gn-daily-seg" style="width:${cacheW}%;background:#60a5fa;"></div>` : ''}
+                  ${inW > 0 ? `<div class="gn-daily-seg" style="width:${inW}%;background:color-mix(in srgb, var(--foreground, #e4e4e7) 65%, transparent);"></div>` : ''}
+                  ${outW > 0 ? `<div class="gn-daily-seg" style="width:${outW}%;background:#34d399;"></div>` : ''}
+                </div>
+                ${tot > 0 ? `
+                  <div class="gn-daily-sub gn-mono">
+                    <span>新输入 ${fmtTok(d.inputTokens)} · 缓存 ${fmtTok(d.cacheReadTokens)} · 输出 ${fmtTok(d.outputTokens)}</span>
+                    <span>${[hitStr, modelStr, subAgentStr].filter(Boolean).map((s) => esc(s)).join(' · ')}</span>
+                  </div>
+                ` : ''}
+              </div>`;
+          }).join('') : '<div style="font-size:11.5px;opacity:.65;">暂无记录</div>'}
+        </div>
+
+        <div style="font-size:11px;opacity:.68;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+          <span>按本地时间自然日统计全部本地会话 transcript（含子代理）；按 Esc 关闭窗口。</span>
+          <span class="gn-mono">${rs.peakDate ? `峰值 ${esc(rs.peakDate)} (${fmtTok(rs.peakTokens)})` : ''}${data.fallback ? ' · 本地直读兜底' : ''}</span>
+        </div>
+      `;
+
+      if (bodyEl.__gnDailyHtml !== bodyHtml) {
+        const prevTop = bodyEl.scrollTop || 0;
+        bodyEl.__gnDailyHtml = bodyHtml;
+        bodyEl.innerHTML = bodyHtml;
+        bodyEl.scrollTop = prevTop;
+      }
+    }
+
     // ---- Telemetry Loop ----
     let refreshInFlight = false;
     async function refreshTelemetry(force = false) {
@@ -2942,8 +5859,14 @@
         if (boot && boot.prefs) hud.prefs = { ...hud.prefs, ...boot.prefs };
         if (boot && boot.frames) hud.frames = boot.frames;
         if (boot && boot.defaultFrames) hud.defaultFrames = boot.defaultFrames;
+        if (boot && boot.builtinSkins) hud.builtinSkins = boot.builtinSkins;
         if (boot && boot.sounds) hud.soundsB64 = boot.sounds;
         if (boot && boot.customAudio) hud.customAudio = boot.customAudio;
+        if (boot && boot.customSounds) {
+          hud.customSounds = boot.customSounds;
+        } else if (boot && boot.customAudio) {
+          hud.customSounds = { press: null, release: boot.customAudio, complete: null, review: null };
+        }
       } catch {}
 
       const startDom = () => {
@@ -2976,6 +5899,107 @@
           else refreshTelemetry(false);
         });
 
+        let sidePaneIpcInFlight = false;
+        const queryNativeSidePaneBounds = (force) => {
+          if (hud.prefs.avoidSidePane === false) return;
+          const now = Date.now();
+          if (sidePaneIpcInFlight) return;
+          if (!force && (now - (hud.sidePaneLastIpcAt || 0)) < 160) return;
+          sidePaneIpcInFlight = true;
+          hud.sidePaneLastIpcAt = now;
+          try {
+            ipcRenderer.invoke('neko-hud:get-side-pane-bounds').then((res) => {
+              sidePaneIpcInFlight = false;
+              if (!res || typeof res !== 'object') return;
+              const prev = hud.nativeSidePane || {};
+              const nextActive = Boolean(res.active);
+              const nextLeft = Number(res.left) || 0;
+              hud.nativeSidePane = {
+                active: nextActive,
+                left: nextLeft,
+                rightInset: Number(res.rightInset) || 0,
+                top: Number(res.top) || 0,
+                bottom: Number(res.bottom) || 0,
+                ts: Date.now()
+              };
+              if (Boolean(prev.active) !== nextActive || Number(prev.left) !== nextLeft) {
+                syncSidePanePosition(false);
+              }
+            }).catch(() => {
+              sidePaneIpcInFlight = false;
+            });
+          } catch {
+            sidePaneIpcInFlight = false;
+          }
+        };
+        hud.refreshNativeSidePane = queryNativeSidePaneBounds;
+
+        const scheduleNativeSidePaneQuery = (delayMs = 160) => {
+          if (hud.sidePaneIpcTimer) return;
+          hud.sidePaneIpcTimer = setTimeout(() => {
+            hud.sidePaneIpcTimer = null;
+            queryNativeSidePaneBounds(false);
+          }, delayMs);
+        };
+
+        const syncSidePanePosition = (isContinuousResize) => {
+          if (hud.isDraggingPet) return;
+          const vw = Math.max(200, window.innerWidth || 1280);
+          const vh = Math.max(200, window.innerHeight || 800);
+          const side = detectRightSidePane(vw, vh);
+          if (side.inset !== hud.lastSidePaneInset) {
+            hud.lastSidePaneInset = side.inset;
+            const petRoot = document.getElementById(IDS.petRoot);
+            if (isContinuousResize && petRoot) {
+              petRoot.classList.add('is-resizing');
+              if (hud.sidePaneResizeTimer) clearTimeout(hud.sidePaneResizeTimer);
+              hud.sidePaneResizeTimer = setTimeout(() => {
+                hud.sidePaneResizeTimer = null;
+                const el = document.getElementById(IDS.petRoot);
+                if (el) el.classList.remove('is-resizing');
+              }, 120);
+            }
+            applyPetPositionFromAnchor();
+          }
+        };
+
+        const ensureChatPaneResizeObserver = () => {
+          if (typeof ResizeObserver !== 'function') return;
+          let target = null;
+          try {
+            const inputBox = findVisibleEl('[data-testid="agent-input-box"]');
+            if (inputBox) {
+              const vw = Math.max(200, window.innerWidth || 1280);
+              const vh = Math.max(200, window.innerHeight || 800);
+              let cur = inputBox;
+              for (let i = 0; i < 12 && cur && cur.parentElement && cur.parentElement !== document.body; i++) {
+                const pr = cur.parentElement.getBoundingClientRect();
+                const cr = cur.getBoundingClientRect();
+                if (pr && cr && cr.height >= vh * 0.45 && pr.right >= vw - 48 && cr.right < pr.right - 20) {
+                  target = cur;
+                  break;
+                }
+                cur = cur.parentElement;
+              }
+              if (!target) target = inputBox.parentElement || inputBox;
+            }
+          } catch {}
+          if (!target) target = document.body;
+          if (target === hud.chatPaneObservedEl && hud.chatPaneResizeObs) return;
+          if (hud.chatPaneResizeObs) {
+            try { hud.chatPaneResizeObs.disconnect(); } catch {}
+          }
+          try {
+            const ro = new ResizeObserver(() => {
+              syncSidePanePosition(true);
+              scheduleNativeSidePaneQuery(160);
+            });
+            ro.observe(target);
+            hud.chatPaneResizeObs = ro;
+            hud.chatPaneObservedEl = target;
+          } catch {}
+        };
+
         let rafScheduled = false;
         const obs = new MutationObserver(() => {
           if (rafScheduled) return;
@@ -2987,6 +6011,10 @@
             if (hud.prefs.enabled !== false && !document.getElementById(IDS.petRoot)) {
               mountPetWidget();
             }
+            ensureChatPaneResizeObserver();
+            syncSidePanePosition(false);
+            scheduleNativeSidePaneQuery(160);
+            syncReviewAlertState();
             syncThinkingTransition();
             updatePetPoseDom();
           });
@@ -2995,8 +6023,11 @@
           childList: true,
           subtree: true,
           attributes: true,
-          attributeFilter: ['data-cascade-id', 'hidden', 'aria-hidden']
+          attributeFilter: ['data-cascade-id', 'hidden', 'aria-hidden', 'data-browser-hole', 'data-visible']
         });
+
+        ensureChatPaneResizeObserver();
+        queryNativeSidePaneBounds(true);
 
         const scheduleNavSync = () => {
           syncActiveConversation();
@@ -3007,25 +6038,38 @@
 
         window.addEventListener('popstate', scheduleNavSync);
         window.addEventListener('hashchange', scheduleNavSync);
+        window.addEventListener('beforeunload', () => {
+          hud.modalOpen = false;
+          hud.dailyModalOpen = false;
+          hud.isDraggingPet = false;
+          syncNativeOverlayState();
+        });
 
         let resizeTimer = null;
         window.addEventListener('resize', () => {
           if (resizeTimer) clearTimeout(resizeTimer);
           resizeTimer = setTimeout(() => {
             resizeTimer = null;
-            requestAnimationFrame(applyPetPositionFromAnchor);
+            requestAnimationFrame(() => {
+              applyPetPositionFromAnchor();
+              scheduleNativeSidePaneQuery(60);
+            });
           }, 90);
         });
 
         document.addEventListener('click', (e) => {
           const petRoot = document.getElementById(IDS.petRoot);
           const modalEl = document.getElementById(IDS.modal);
+          const dailyModalEl = document.getElementById(IDS.dailyModal);
           if (hud.panelMode && petRoot && !petRoot.contains(e.target)) {
             hud.panelMode = '';
             syncPanelVisibility();
           }
-          if ((petRoot && petRoot.contains(e.target)) || (modalEl && modalEl.contains(e.target))) {
+          if ((petRoot && petRoot.contains(e.target)) || (modalEl && modalEl.contains(e.target)) || (dailyModalEl && dailyModalEl.contains(e.target))) {
             return;
+          }
+          if (hud.activeReview && isConfirmControlTarget(e.target)) {
+            markActiveReviewConfirmed();
           }
           if (e.target && typeof e.target.closest === 'function') {
             if (e.target.closest('[data-testid="new-conversation-button"], [data-testid="conversation-row-sidebar"], [data-testid="project-group"], a[href="/"], a[href^="/c/"], button')) {
@@ -3037,6 +6081,10 @@
         document.addEventListener('keydown', (e) => {
           if (e.target && e.target.id === 'gn-custom-dialogue-input') return;
           if (e.key === 'Escape') {
+            if (hud.dailyModalOpen) {
+              closeDailyTokensModal();
+              return;
+            }
             if (hud.modalOpen) {
               closeObserverModal();
               return;
@@ -3048,6 +6096,8 @@
             }
             if (hud.bubbleStage > 0) {
               clearTurnBubbleTimer();
+              clearReviewBubbleTimer();
+              clearPokeBubbleTimer();
               hud.bubbleStage = 0;
               hud.turnSummary = null;
               renderThoughtBubbleContent(false);
@@ -3064,10 +6114,15 @@
           pollTick += 1;
           const switched = syncActiveConversation();
           if (mountStatsBarOnly()) updateStatsBar();
+          syncSidePanePosition(false);
+          if (pollTick % 4 === 0 && hud.prefs.avoidSidePane !== false) {
+            queryNativeSidePaneBounds(false);
+          }
+          syncReviewAlertState();
           syncThinkingTransition();
           updatePetPoseDom();
           if (!switched && pollTick % 6 === 0) {
-            const busy = isThinkingNow();
+            const busy = isThinkingNow() || Boolean(hud.activeReview);
             refreshTelemetry(busy);
           }
         }, 250);

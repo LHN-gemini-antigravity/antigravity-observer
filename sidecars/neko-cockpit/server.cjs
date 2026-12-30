@@ -11,7 +11,7 @@ const BIND_HOST = '127.0.0.1';
 const DEFAULT_PORT = 8091;
 const SIDECAR_NAME = 'gemini-neko-cockpit/neko-cockpit';
 const PLUGIN_ID = 'gemini-neko-cockpit';
-const GITHUB_REPO = 'subamanis/agy-cockpit';
+const GITHUB_REPO = 'yunjuanyunshu114-byte/antigravity-observer';
 const GITHUB_BRANCH = 'main';
 const PLUGIN_UPDATE_CHECK_INTERVAL_MS = 60 * 60 * 1000;
 const APP_CANDIDATES = ['antigravity', 'antigravity-ide', 'antigravity-cli'];
@@ -463,6 +463,46 @@ function calcExactCacheHitPct(inTok, cacheTok) {
   return Math.round(pct * 10) / 10;
 }
 
+const WEEKDAY_ZH = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+
+function formatLocalDateKey(ms) {
+  const n = Number(ms);
+  if (!Number.isFinite(n) || n <= 0) return '';
+  const d = new Date(n);
+  if (Number.isNaN(d.getTime())) return '';
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function getWeekdayZh(dateKey) {
+  if (!dateKey || typeof dateKey !== 'string') return '';
+  const parts = dateKey.split('-');
+  if (parts.length !== 3) return '';
+  const y = Number(parts[0]);
+  const m = Number(parts[1]);
+  const d = Number(parts[2]);
+  if (!y || !m || !d) return '';
+  const dt = new Date(y, m - 1, d);
+  return WEEKDAY_ZH[dt.getDay()] || '';
+}
+
+function ensureDailyBucket(entry, dateKey) {
+  if (!entry || !dateKey) return null;
+  if (!entry.dailyUsage || typeof entry.dailyUsage !== 'object') {
+    entry.dailyUsage = {};
+  }
+  let bucket = entry.dailyUsage[dateKey];
+  if (!bucket || typeof bucket !== 'object') {
+    bucket = { inTok: 0, cacheTok: 0, outTok: 0, rounds: 0, steps: 0, models: {} };
+    entry.dailyUsage[dateKey] = bucket;
+  } else if (!bucket.models || typeof bucket.models !== 'object') {
+    bucket.models = {};
+  }
+  return bucket;
+}
+
 function computeMedian(values) {
   if (!Array.isArray(values) || values.length === 0) return 0;
   const sorted = [...values].filter((n) => Number.isFinite(n) && n > 0).sort((a, b) => a - b);
@@ -696,6 +736,7 @@ function classifyToolCategory(toolName) {
   return 'subagents_mcp';
 }
 
+
 function forEachLineStream(filePath, onLine) {
   const fd = fs.openSync(filePath, 'r');
   const buf = Buffer.allocUnsafe(65536);
@@ -715,6 +756,93 @@ function forEachLineStream(filePath, onLine) {
   } finally {
     fs.closeSync(fd);
   }
+}
+
+function scaleTokenBreakdown(rawBreakdown, realInputTokens, realTotalTokens) {
+  if (!rawBreakdown || !Array.isArray(rawBreakdown.groups) || rawBreakdown.groups.length === 0) {
+    return rawBreakdown || null;
+  }
+  const estSum = rawBreakdown.groups.reduce((acc, g) => acc + (Number(g && g.numTokens) || 0), 0);
+  const estTotal = (Number(rawBreakdown.totalTokens) > 0 ? Number(rawBreakdown.totalTokens) : estSum) || 0;
+  const targetTotal = Number(realTotalTokens) > 0 ? Math.round(Number(realTotalTokens)) : 0;
+  const targetInput = Number(realInputTokens) > 0 ? Math.round(Number(realInputTokens)) : targetTotal;
+  if (!(targetTotal > 0) || !(estTotal > 0)) {
+    return rawBreakdown;
+  }
+
+  const chatIdx = rawBreakdown.groups.findIndex((g) => (
+    g && (g.type === 'TOKEN_TYPE_CHAT_MESSAGES' || /^chat\s*messages?$/i.test(String(g.name || '').trim()))
+  ));
+
+  let scaledGroups;
+  if (chatIdx >= 0) {
+    let nonChatScale = targetInput / estTotal;
+    const rawNonChat = rawBreakdown.groups.map((g, idx) => (
+      idx === chatIdx ? 0 : Math.max(0, Number(g && g.numTokens) || 0)
+    ));
+    let scaledNonChat = rawNonChat.map((n, idx) => (idx === chatIdx ? 0 : Math.round(n * nonChatScale)));
+    let nonChatSum = scaledNonChat.reduce((acc, n) => acc + n, 0);
+    if (nonChatSum > targetTotal && nonChatSum > 0) {
+      nonChatScale *= targetTotal / nonChatSum;
+      scaledNonChat = rawNonChat.map((n, idx) => (idx === chatIdx ? 0 : Math.round(n * nonChatScale)));
+      nonChatSum = scaledNonChat.reduce((acc, n) => acc + n, 0);
+    }
+    const chatTokens = Math.max(0, targetTotal - nonChatSum);
+    scaledGroups = rawBreakdown.groups.map((g, idx) => {
+      const rawChildren = Array.isArray(g && g.children) ? g.children : [];
+      if (idx === chatIdx) {
+        const rawChatNum = Number(g && g.numTokens) || 0;
+        const chatChildScale = rawChatNum > 0 ? (chatTokens / rawChatNum) : 0;
+        return {
+          ...g,
+          numTokens: chatTokens,
+          children: rawChildren.map((c) => ({ ...c, numTokens: Math.round((Number(c && c.numTokens) || 0) * chatChildScale) }))
+        };
+      }
+      return {
+        ...g,
+        numTokens: scaledNonChat[idx],
+        children: rawChildren.map((c) => ({ ...c, numTokens: Math.round((Number(c && c.numTokens) || 0) * nonChatScale) }))
+      };
+    });
+  } else {
+    const allScale = targetTotal / estTotal;
+    scaledGroups = rawBreakdown.groups.map((g) => {
+      const rawChildren = Array.isArray(g && g.children) ? g.children : [];
+      return {
+        ...g,
+        numTokens: Math.round((Number(g && g.numTokens) || 0) * allScale),
+        children: rawChildren.map((c) => ({ ...c, numTokens: Math.round((Number(c && c.numTokens) || 0) * allScale) }))
+      };
+    });
+  }
+
+  return {
+    ...rawBreakdown,
+    totalTokens: targetTotal,
+    estimatedTotalTokens: estTotal,
+    scaled: true,
+    groups: scaledGroups
+  };
+}
+
+function pickAuthoritativeContext(transcriptCtx, transcriptInput, afterCheckpointHasPlanner, hasCheckpoints, gm) {
+  const tCtx = Number(transcriptCtx) || 0;
+  const tIn = Number(transcriptInput) || 0;
+  if (hasCheckpoints && !afterCheckpointHasPlanner) {
+    return { contextTokens: tCtx, inputTokens: tIn };
+  }
+  if (gm && gm.latestUsageContextTokens > 0 && (tCtx === 0 || gm.latestUsageContextTokens > tCtx)) {
+    return {
+      contextTokens: gm.latestUsageContextTokens,
+      inputTokens: gm.latestUsageInputTokens > 0 ? gm.latestUsageInputTokens : tIn
+    };
+  }
+  if (tCtx > 0) {
+    return { contextTokens: tCtx, inputTokens: tIn };
+  }
+  const est = (gm && gm.estimatedTokensUsed > 0) ? gm.estimatedTokensUsed : 0;
+  return { contextTokens: est, inputTokens: tIn || est };
 }
 
 function buildContextBreakdownForTranscript(convId, transcriptPath, entry, observedCeiling) {
@@ -790,6 +918,16 @@ function buildContextBreakdownForTranscript(convId, transcriptPath, entry, obser
   let firstPlannerTotal = 0;
   let firstPlannerCacheRead = 0;
   let lastPlannerTotal = 0;
+  let lastPlannerInput = 0;
+  let lastStepInputTokens = 0;
+  let lastStepCacheReadTokens = 0;
+  let activeInputTokens = 0;
+  let activeCacheReadTokens = 0;
+  let activeOutputTokens = 0;
+  let cumInputTokens = 0;
+  let cumCacheReadTokens = 0;
+  let cumOutputTokens = 0;
+  let afterCheckpointHasPlanner = false;
   let activePromptsCount = 0;
   let activePlannerStepsCount = 0;
   let activeToolCallsCount = 0;
@@ -829,21 +967,33 @@ function buildContextBreakdownForTranscript(convId, transcriptPath, entry, obser
 
     if (type === 'PLANNER_RESPONSE') {
       const toolCalls = Array.isArray(step.tool_calls) ? step.tool_calls : [];
+      const inTok = typeof step.input_tokens === 'number' && step.input_tokens > 0 ? step.input_tokens : 0;
+      const cacheTok = typeof step.cache_read_tokens === 'number' && step.cache_read_tokens > 0 ? step.cache_read_tokens : 0;
+      const outTok = typeof step.output_tokens === 'number' && step.output_tokens > 0 ? step.output_tokens : 0;
+      cumInputTokens += inTok;
+      cumCacheReadTokens += cacheTok;
+      cumOutputTokens += outTok;
 
       if (isActive) {
         activePlannerStepsCount += 1;
         if (content) {
           assistantTextBytes += estimateRawUtf8Bytes(content);
         }
-        const inTok = typeof step.input_tokens === 'number' && step.input_tokens > 0 ? step.input_tokens : 0;
-        const cacheTok = typeof step.cache_read_tokens === 'number' && step.cache_read_tokens > 0 ? step.cache_read_tokens : 0;
-        const stepTotalTok = inTok + cacheTok;
+        const stepInputTok = inTok + cacheTok;
+        const stepTotalTok = stepInputTok + outTok;
+        activeInputTokens += inTok;
+        activeCacheReadTokens += cacheTok;
+        activeOutputTokens += outTok;
         if (stepTotalTok > 0) {
           if (firstPlannerTotal === 0) {
             firstPlannerTotal = stepTotalTok;
             firstPlannerCacheRead = cacheTok;
           }
           lastPlannerTotal = stepTotalTok;
+          lastPlannerInput = stepInputTok;
+          lastStepInputTokens = inTok;
+          lastStepCacheReadTokens = cacheTok;
+          if (stepInputTok > 0) afterCheckpointHasPlanner = true;
         }
       }
 
@@ -975,6 +1125,12 @@ function buildContextBreakdownForTranscript(convId, transcriptPath, entry, obser
 
   const effectiveCompactCount = Math.max(totalCheckpoints, (entry && entry.compactCount) || 0);
   const currentTokens = lastPlannerTotal > 0 ? lastPlannerTotal : ((entry && entry.currentTokens) || 0);
+  const currentInputTokens = lastPlannerInput > 0
+    ? lastPlannerInput
+    : ((entry && (entry.currentInputTokens || entry.lastPlannerInputTokens)) || 0);
+  const activeCacheHitPct = calcExactCacheHitPct(activeInputTokens, activeCacheReadTokens);
+  const latestCacheHitPct = calcExactCacheHitPct(lastStepInputTokens, lastStepCacheReadTokens);
+  const cumulativeCacheHitPct = calcExactCacheHitPct(cumInputTokens, cumCacheReadTokens);
   let baseTokens = firstPlannerTotal > 0
     ? firstPlannerTotal
     : (currentTokens > 0 ? currentTokens : ((entry && entry.baseContextTokens) || 0));
@@ -1013,6 +1169,19 @@ function buildContextBreakdownForTranscript(convId, transcriptPath, entry, obser
     compactCount: effectiveCompactCount,
     lastCompactMs: (entry && entry.lastCompactMs) || 0,
     currentTokens,
+    currentInputTokens,
+    activeInputTokens,
+    activeCacheReadTokens,
+    activeOutputTokens,
+    lastStepInputTokens,
+    lastStepCacheReadTokens,
+    afterCheckpointHasPlanner,
+    cumInputTokens,
+    cumCacheReadTokens,
+    cumOutputTokens,
+    activeCacheHitPct,
+    latestCacheHitPct,
+    cumulativeCacheHitPct,
     observedCeiling: ceiling,
     ceilingExceeded,
     contextRatio,
@@ -1070,6 +1239,8 @@ function createEmptyEntry(convId) {
     lastPlannerCreatedMs: 0,
     lastStepSpeedTokPerSec: 0,
     lastPlannerStepTok: null,
+    lastPlannerStepDateKey: '',
+    dailyUsage: {},
     lastHandoffRequestStepIndex: -1,
     lastHandoffStepIndex: -1,
     lastHandoffCompletedStepIndex: -1,
@@ -1091,7 +1262,15 @@ function createEmptyEntry(convId) {
     promptsSinceLastCompact: 0,
     promptCount: 0,
     currentTokens: 0,
+    currentInputTokens: 0,
     lastPlannerTokens: 0,
+    lastPlannerInputTokens: 0,
+    activeInputTokens: 0,
+    activeCacheReadTokens: 0,
+    activeOutputTokens: 0,
+    lastStepInputTokens: 0,
+    lastStepCacheReadTokens: 0,
+    afterCheckpointHasPlanner: false,
     baseContextTokens: 0,
     totalInputTokens: 0,
     totalCacheReadTokens: 0,
@@ -1193,6 +1372,29 @@ function classifyToolCallsWait(toolCalls) {
     : { kind: '', delayMs: 0, toolName: '' };
 }
 
+function classifyLsWaitingStep(ws) {
+  const stepObj = ws && ws.step && typeof ws.step === 'object' ? ws.step : {};
+  const stepIndex = Number.isFinite(Number(ws && ws.stepIndex)) ? Number(ws.stepIndex) : 0;
+  if (stepObj.case === 'askQuestion' || stepObj.askQuestion) {
+    return { stepIndex, kind: 'question', label: '提问等待主人回答', toolName: 'ask_question' };
+  }
+  if (stepObj.case === 'runCommand' || stepObj.runCommand) {
+    return { stepIndex, kind: 'command', label: '终端命令待确认', toolName: 'run_command' };
+  }
+  if (stepObj.case === 'openBrowserUrl' || stepObj.openBrowserUrl) {
+    return { stepIndex, kind: 'browser', label: '打开网页待确认', toolName: 'open_browser_url' };
+  }
+  const ri =
+    stepObj.requestedInteraction ||
+    (stepObj.value && stepObj.value.requestedInteraction) ||
+    (ws && ws.requestedInteraction);
+  const inter = (ri && ri.interaction) || ri;
+  if (inter && (inter.case === 'permission' || inter.permission)) {
+    return { stepIndex, kind: 'permission', label: '权限请求待确认', toolName: 'permission' };
+  }
+  return { stepIndex, kind: 'review', label: '审查需求待确认', toolName: 'review' };
+}
+
 function getEntryWaitState(entry, nowMs = Date.now()) {
   if (!entry || entry.lastStepStatus === 'CANCELED') return '';
   if (entry.lastStepType !== 'PLANNER_RESPONSE' || !entry.lastStepHasToolCalls) return '';
@@ -1237,7 +1439,7 @@ function extractMentionedCommits(entry, text) {
   }
 }
 
-function processTranscriptLine(entry, line, isFirstLine) {
+function processTranscriptLine(entry, line, isFirstLine, fallbackMtimeMs = 0, stepTokMap = null) {
   if (!line || line.length < 2) return false;
 
   const hasUser = line.includes('"type":"USER_INPUT"');
@@ -1387,6 +1589,11 @@ function processTranscriptLine(entry, line, isFirstLine) {
         if (stepIdx >= 0) entry.lastParsedStepIndex = stepIdx;
         entry.promptCount += 1;
         entry.promptsSinceLastCompact += 1;
+        if (!entry.isSubagent) {
+          const uDayKey = formatLocalDateKey(createdMs || entry.lastActiveMs || entry.mtimeMs || fallbackMtimeMs);
+          const uBucket = ensureDailyBucket(entry, uDayKey);
+          if (uBucket) uBucket.rounds = (uBucket.rounds || 0) + 1;
+        }
         if (!entry.firstPrompt) entry.firstPrompt = clean.slice(0, 500);
         entry.lastPrompt = clean.slice(0, 500);
         entry.prompts.push({
@@ -1443,38 +1650,67 @@ function processTranscriptLine(entry, line, isFirstLine) {
     const inTok = typeof obj.input_tokens === 'number' && obj.input_tokens > 0 ? obj.input_tokens : 0;
     const cacheTok = typeof obj.cache_read_tokens === 'number' && obj.cache_read_tokens > 0 ? obj.cache_read_tokens : 0;
     const outTok = typeof obj.output_tokens === 'number' && obj.output_tokens > 0 ? obj.output_tokens : 0;
-    const totalTok = inTok + cacheTok;
-    if (totalTok > 0) {
-      if (!entry.baseContextTokens) {
-        const firstPromptTok = entry.firstPrompt ? Math.round(entry.firstPrompt.length / 4) : 0;
-        entry.baseContextTokens = Math.max(4000, totalTok - firstPromptTok);
-      }
-      entry.lastPlannerTokens = totalTok;
-      entry.currentTokens = totalTok;
-    }
-    const prevTok = (isRepeatStep && entry.lastPlannerStepTok)
-      ? entry.lastPlannerStepTok
-      : { inTok: 0, cacheTok: 0, outTok: 0 };
+    const hasMappedPrev = Boolean(stepIdx >= 0 && stepTokMap && stepTokMap.has(stepIdx));
+    const prevTok = hasMappedPrev
+      ? stepTokMap.get(stepIdx)
+      : ((isRepeatStep && entry.lastPlannerStepTok)
+          ? entry.lastPlannerStepTok
+          : { inTok: 0, cacheTok: 0, outTok: 0 });
     const effInTok = inTok > 0 ? inTok : prevTok.inTok;
     const effCacheTok = cacheTok > 0 ? cacheTok : prevTok.cacheTok;
     const effOutTok = outTok > 0 ? outTok : prevTok.outTok;
+    const effInputTotal = effInTok + effCacheTok;
+    const effContextTotal = effInputTotal + effOutTok;
+    if (effContextTotal > 0) {
+      if (!entry.baseContextTokens && effInputTotal > 0) {
+        const firstPromptTok = entry.firstPrompt ? Math.round(entry.firstPrompt.length / 4) : 0;
+        entry.baseContextTokens = Math.max(4000, effInputTotal - firstPromptTok);
+      }
+      entry.lastPlannerInputTokens = effInputTotal;
+      entry.lastPlannerTokens = effContextTotal;
+      entry.currentInputTokens = effInputTotal;
+      entry.currentTokens = effContextTotal;
+      entry.lastStepInputTokens = effInTok;
+      entry.lastStepCacheReadTokens = effCacheTok;
+      if (effInputTotal > 0) entry.afterCheckpointHasPlanner = true;
+    }
     const deltaIn = effInTok - prevTok.inTok;
     const deltaCache = effCacheTok - prevTok.cacheTok;
     const deltaOut = effOutTok - prevTok.outTok;
+    const rawDateKey = formatLocalDateKey(createdMs || entry.lastActiveMs || entry.mtimeMs || fallbackMtimeMs);
+    const hasPrevStepTok = Boolean(
+      (hasMappedPrev || isRepeatStep) &&
+      (prevTok.inTok > 0 || prevTok.cacheTok > 0 || prevTok.outTok > 0)
+    );
+    const stepDateKey = (hasPrevStepTok && entry.lastPlannerStepDateKey) ? entry.lastPlannerStepDateKey : rawDateKey;
+    const dBucket = ensureDailyBucket(entry, stepDateKey);
+    if (dBucket && !isRepeatStep && !hasMappedPrev) {
+      dBucket.steps = (dBucket.steps || 0) + 1;
+    }
     if (deltaIn !== 0 || deltaCache !== 0 || deltaOut !== 0) {
       entry.totalInputTokens = Math.max(0, (entry.totalInputTokens || 0) + deltaIn);
       entry.totalCacheReadTokens = Math.max(0, (entry.totalCacheReadTokens || 0) + deltaCache);
       entry.totalOutputTokens = Math.max(0, (entry.totalOutputTokens || 0) + deltaOut);
       entry.totalTokens = entry.totalInputTokens + entry.totalCacheReadTokens + entry.totalOutputTokens;
-    }
-    entry.lastPlannerStepTok = { inTok: effInTok, cacheTok: effCacheTok, outTok: effOutTok };
-    if (effOutTok > 0 && entry.lastPlannerCreatedMs > 0) {
-      const nowGapSec = Math.max(0.4, (Date.now() - entry.lastPlannerCreatedMs) / 1000);
-      if (nowGapSec <= 120) {
-        const estSpd = Math.round((effOutTok / nowGapSec) * 10) / 10;
-        if (estSpd > 0 && estSpd < 5000) entry.lastStepSpeedTokPerSec = estSpd;
+      entry.activeInputTokens = Math.max(0, (entry.activeInputTokens || 0) + deltaIn);
+      entry.activeCacheReadTokens = Math.max(0, (entry.activeCacheReadTokens || 0) + deltaCache);
+      entry.activeOutputTokens = Math.max(0, (entry.activeOutputTokens || 0) + deltaOut);
+      if (dBucket) {
+        dBucket.inTok = Math.max(0, (dBucket.inTok || 0) + deltaIn);
+        dBucket.cacheTok = Math.max(0, (dBucket.cacheTok || 0) + deltaCache);
+        dBucket.outTok = Math.max(0, (dBucket.outTok || 0) + deltaOut);
+        const deltaTot = deltaIn + deltaCache + deltaOut;
+        const rawModel = typeof obj.model === 'string' && obj.model.trim() ? obj.model.trim() : '';
+        if (rawModel && deltaTot !== 0) {
+          dBucket.models[rawModel] = Math.max(0, (dBucket.models[rawModel] || 0) + deltaTot);
+        }
       }
     }
+    if (stepIdx >= 0 && stepTokMap) {
+      stepTokMap.set(stepIdx, { inTok: effInTok, cacheTok: effCacheTok, outTok: effOutTok });
+    }
+    entry.lastPlannerStepTok = { inTok: effInTok, cacheTok: effCacheTok, outTok: effOutTok };
+    entry.lastPlannerStepDateKey = stepDateKey;
 
     let isHandoffStep = false;
     if (content && content.trim()) {
@@ -1525,6 +1761,9 @@ function processTranscriptLine(entry, line, isFirstLine) {
         const preview = cleanModelPreview(trimmedContent);
         if (preview) {
           entry.lastModelResponse = preview;
+          if (entry.prompts.length > 0) {
+            entry.prompts[entry.prompts.length - 1].aiText = preview.slice(0, 600);
+          }
         }
       }
     }
@@ -1606,6 +1845,11 @@ function processTranscriptLine(entry, line, isFirstLine) {
     entry.currentTokens = entry.lastPlannerTokens > 0
       ? Math.min(entry.lastPlannerTokens, estimatedPostCompact)
       : estimatedPostCompact;
+    entry.currentInputTokens = entry.currentTokens;
+    entry.activeInputTokens = 0;
+    entry.activeCacheReadTokens = 0;
+    entry.activeOutputTokens = 0;
+    entry.afterCheckpointHasPlanner = false;
     const isTruncatedContent =
       (Array.isArray(obj.truncated_fields) && obj.truncated_fields.includes('content')) ||
       content.includes('\n<truncated ');
@@ -2029,16 +2273,46 @@ function updateTranscriptEntry(convId, transcriptPath, existingEntry, preStat) {
   }
 
   const completeBuf = lastNewlineIdx >= 0 ? buf.subarray(0, lastNewlineIdx + 1) : buf;
-  const text = completeBuf.toString('utf-8');
-  const lines = text.split('\n');
+  let text = completeBuf.toString('utf-8');
+  let lines = text.split('\n');
+
+  // If incremental tail contains a non-monotonic step_index (retry/rewind replay), re-parse from 0 with dedup map
+  if (canIncremental && typeof entry.lastParsedStepIndex === 'number' && entry.lastParsedStepIndex >= 0) {
+    let sawRewind = false;
+    for (let i = 0; i < lines.length; i++) {
+      const m = /"step_index"\s*:\s*(\d+)/.exec(lines[i]);
+      if (m) {
+        const sIdx = parseInt(m[1], 10);
+        if (Number.isFinite(sIdx) && sIdx < entry.lastParsedStepIndex) {
+          sawRewind = true;
+          break;
+        }
+      }
+    }
+    if (sawRewind) {
+      try {
+        const fullBuf = fs.readFileSync(transcriptPath);
+        const fullLastNl = fullBuf.lastIndexOf(0x0a);
+        const fullComplete = fullLastNl >= 0 ? fullBuf.subarray(0, fullLastNl + 1) : fullBuf;
+        const freshEntry = createEmptyEntry(convId);
+        copyPreservedEntryMeta(freshEntry, entry);
+        entry = freshEntry;
+        startOffset = 0;
+        canIncremental = false;
+        text = fullComplete.toString('utf-8');
+        lines = text.split('\n');
+      } catch {}
+    }
+  }
 
   const prevHandoffMs = entry.latestHandoffMs || 0;
   let isFirstLine = startOffset === 0;
   let corpusDirty = !canIncremental;
+  const stepTokMap = startOffset === 0 ? new Map() : null;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i].trim();
     if (!line) continue;
-    if (processTranscriptLine(entry, line, isFirstLine)) {
+    if (processTranscriptLine(entry, line, isFirstLine, stat.mtimeMs, stepTokMap)) {
       corpusDirty = true;
     }
     isFirstLine = false;
@@ -3143,7 +3417,7 @@ class AgyCockpitServer {
     this.modelResolveInFlight = new Set();
     this.modelResolveCooldown = new Map();
     this.genMetaCache = new Map();
-    this.cachedPlanInfo = { planName: '', email: '', userName: '', fetchedAtMs: 0 };
+    this.cachedPlanInfo = { planName: '', email: '', userName: '', fetchedAtMs: 0, lastOkMs: 0 };
     this.planFetchPromise = null;
     this.modelsCatalogRev = 1;
     this.cachedModelQuotas = [];
@@ -3151,7 +3425,12 @@ class AgyCockpitServer {
     this.quotaFetchedAtMs = 0;
     this.quotaFetchPromise = null;
     this.lastQuotaSignature = '';
+    this.lastRecordedAccountQuotaSig = '';
+    this.accountQuotasMtimeMs = -1;
+    this.accountQuotasMap = this.loadAccountQuotas();
     this.initialBootScanDone = false;
+    this.turnBaselines = this.loadTurnBaselines();
+    this.turnQuotaSyncInFlight = false;
 
     this.diagnosticsState = null;
     this.diagnosticsPromise = null;
@@ -3302,20 +3581,31 @@ class AgyCockpitServer {
     if (isFile(this.indexCachePath)) {
       try {
         const raw = JSON.parse(fs.readFileSync(this.indexCachePath, 'utf-8'));
-        if (raw && raw.version === 17 && Array.isArray(raw.entries)) {
+        if (raw && raw.version >= 17 && raw.version <= 21 && Array.isArray(raw.entries)) {
           this.migratedUnreadFlags = new Set();
           for (const item of raw.entries) {
             if (item && typeof item.id === 'string' && item.markedAsUnread) {
               this.migratedUnreadFlags.add(item.id);
             }
           }
-        } else if (raw && (raw.version === 18 || raw.version === 19) && Array.isArray(raw.entries)) {
-          const isV19 = raw.version === 19;
+        } else if (raw && raw.version === 22 && Array.isArray(raw.entries)) {
+          const isV19Plus = raw.version >= 19;
+          const curTzOffset = new Date().getTimezoneOffset();
+          const hasMatchingTz = raw.tzOffsetMin === curTzOffset;
+          let needsResave = !hasMatchingTz;
           for (const item of raw.entries) {
             if (item && typeof item.id === 'string') {
               item.lastLineOffset = typeof item.lastLineOffset === 'number' ? item.lastLineOffset : 0;
               item.lastParsedStepIndex = typeof item.lastParsedStepIndex === 'number' ? item.lastParsedStepIndex : -1;
               item.lastPlannerStepTok = item.lastPlannerStepTok && typeof item.lastPlannerStepTok === 'object' ? item.lastPlannerStepTok : null;
+              item.currentInputTokens = typeof item.currentInputTokens === 'number' ? item.currentInputTokens : 0;
+              item.lastPlannerInputTokens = typeof item.lastPlannerInputTokens === 'number' ? item.lastPlannerInputTokens : 0;
+              item.activeInputTokens = typeof item.activeInputTokens === 'number' ? item.activeInputTokens : 0;
+              item.activeCacheReadTokens = typeof item.activeCacheReadTokens === 'number' ? item.activeCacheReadTokens : 0;
+              item.activeOutputTokens = typeof item.activeOutputTokens === 'number' ? item.activeOutputTokens : 0;
+              item.lastStepInputTokens = typeof item.lastStepInputTokens === 'number' ? item.lastStepInputTokens : 0;
+              item.lastStepCacheReadTokens = typeof item.lastStepCacheReadTokens === 'number' ? item.lastStepCacheReadTokens : 0;
+              item.afterCheckpointHasPlanner = Boolean(item.afterCheckpointHasPlanner);
               item.lastHandoffRequestStepIndex = typeof item.lastHandoffRequestStepIndex === 'number' ? item.lastHandoffRequestStepIndex : -1;
               item.lastHandoffStepIndex = typeof item.lastHandoffStepIndex === 'number' ? item.lastHandoffStepIndex : -1;
               item.lastHandoffCompletedStepIndex = typeof item.lastHandoffCompletedStepIndex === 'number' ? item.lastHandoffCompletedStepIndex : -1;
@@ -3324,9 +3614,9 @@ class AgyCockpitServer {
                 item.lastHandoffRequestStepIndex = item.lastParsedStepIndex;
               }
               delete item.handoffUpdatedInPass;
-              item.projectId = isV19 ? (item.projectId || '') : '';
-              item.workspacePath = isV19 ? (item.workspacePath || '') : '';
-              item.lsSummary = isV19 ? (item.lsSummary || '') : '';
+              item.projectId = isV19Plus ? (item.projectId || '') : '';
+              item.workspacePath = isV19Plus ? (item.workspacePath || '') : '';
+              item.lsSummary = isV19Plus ? (item.lsSummary || '') : '';
               item.lastUserInputMs = item.lastUserInputMs || 0;
               item.lastSeenMs = item.lastSeenMs || 0;
               item.manualUnreadAtMs = item.manualUnreadAtMs || 0;
@@ -3345,6 +3635,18 @@ class AgyCockpitServer {
               item.modelEnum = item.modelEnum || '';
               item.modelLabel = item.modelLabel || '';
               item.modelResolvedMtimeMs = item.modelResolvedMtimeMs || 0;
+              const hasValidDailySchema = hasMatchingTz && item.dailyUsage && typeof item.dailyUsage === 'object';
+              if (hasValidDailySchema) {
+                item.lastPlannerStepDateKey = typeof item.lastPlannerStepDateKey === 'string' ? item.lastPlannerStepDateKey : '';
+              } else {
+                item.parsedBytes = 0;
+                item.lastLineOffset = 0;
+                item.size = 0;
+                item.mtimeMs = 0;
+                item.dailyUsage = {};
+                item.lastPlannerStepDateKey = '';
+                needsResave = true;
+              }
               rebuildSearchCorpus(item);
               this.convCache.set(item.id, item);
             }
@@ -3352,7 +3654,7 @@ class AgyCockpitServer {
           if (this.convCache.size > 0) {
             this.initialBootScanDone = true;
           }
-          if (!isV19) {
+          if (needsResave) {
             this.scheduleSaveIndexCache();
           }
         }
@@ -3368,7 +3670,12 @@ class AgyCockpitServer {
     this.indexCacheDirty = false;
     try {
       const entries = [...this.convCache.values()];
-      writeJsonAtomic(this.indexCachePath, { version: 19, savedAt: Date.now(), entries });
+      writeJsonAtomic(this.indexCachePath, {
+        version: 22,
+        tzOffsetMin: new Date().getTimezoneOffset(),
+        savedAt: Date.now(),
+        entries
+      });
     } catch {}
   }
 
@@ -3483,7 +3790,13 @@ class AgyCockpitServer {
       let hasUnsyncedMainConv = false;
       for (const [cid, e] of this.convCache.entries()) {
         if (!e || e.isSubagent) continue;
-        if ((!this.lsTrajectoryMeta.has(cid) && this.lsCheckedMissingConvs.get(cid) !== (e.mtimeMs || 0)) || isEntryThinking(e, now) || getEntryWaitState(e, now)) {
+        const m = this.lsTrajectoryMeta.get(cid);
+        if (
+          (!m && this.lsCheckedMissingConvs.get(cid) !== (e.mtimeMs || 0)) ||
+          (m && Array.isArray(m.waitingSteps) && m.waitingSteps.length > 0) ||
+          isEntryThinking(e, now) ||
+          getEntryWaitState(e, now)
+        ) {
           hasUnsyncedMainConv = true;
           break;
         }
@@ -3560,6 +3873,23 @@ class AgyCockpitServer {
             summary.annotations && typeof summary.annotations.title === 'string'
               ? summary.annotations.title.trim()
               : '';
+          const st = typeof summary.status === 'string' ? summary.status : '';
+          const isActiveWaitSummary =
+            !summary.killed &&
+            summary.latestExecutorTerminationReason !== 'EXECUTOR_TERMINATION_REASON_USER_CANCELED' &&
+            Array.isArray(summary.waitingSteps) &&
+            summary.waitingSteps.length > 0 &&
+            (st === 'CASCADE_RUN_STATUS_RUNNING' ||
+              st === 'CASCADE_RUN_STATUS_BUSY' ||
+              Boolean(summary.hasActiveChildren));
+          const waitingSteps = isActiveWaitSummary
+            ? summary.waitingSteps.map((ws) => classifyLsWaitingStep(ws))
+            : [];
+          const prevMeta = this.lsTrajectoryMeta.get(cleanId);
+          const prevWaitLen = prevMeta && Array.isArray(prevMeta.waitingSteps) ? prevMeta.waitingSteps.length : 0;
+          if (prevWaitLen !== waitingSteps.length || (prevWaitLen > 0 && waitingSteps[0].stepIndex !== prevMeta.waitingSteps[0].stepIndex)) {
+            anyChanged = true;
+          }
 
           this.lsTrajectoryMeta.set(cleanId, {
             projectId: officialProjectId,
@@ -3567,7 +3897,9 @@ class AgyCockpitServer {
             summary: lsSummary,
             annotTitle,
             stepCount: Number(summary.stepCount) || 0,
-            status: typeof summary.status === 'string' ? summary.status : ''
+            status: st,
+            waitingSteps,
+            lastModifiedMs: summary.lastModifiedTime ? (Date.parse(summary.lastModifiedTime) || 0) : 0
           });
           this.lsCheckedMissingConvs.delete(cleanId);
 
@@ -3657,6 +3989,7 @@ class AgyCockpitServer {
         if (anyChanged) {
           this.markTranscriptDirty({ resetSummary: false, saveIndex: true, bumpStateVersion: true });
         }
+        void this.syncTurnQuotaTracking();
       } catch {} finally {
         this.lsTrajectoriesFetchedAtMs = Date.now();
         this.lsTrajectoriesFetchPromise = null;
@@ -4825,6 +5158,19 @@ class AgyCockpitServer {
             this.applyQuota(null);
           }
         }
+        if (this.cachedQuota && Array.isArray(this.cachedQuota.groups) && this.cachedQuota.groups.length > 0) {
+          const nextSig = this.computeQuotaGroupSignature(this.cachedQuota);
+          const sigChanged = Boolean(nextSig && nextSig !== this.lastRecordedAccountQuotaSig);
+          const planAgeMs = Date.now() - (this.cachedPlanInfo.lastOkMs || 0);
+          if (forceRemote || sigChanged || !this.cachedPlanInfo.email || planAgeMs > 10000) {
+            await this.refreshUserPlanAsync(0);
+          }
+          const freshPlanAgeMs = Date.now() - (this.cachedPlanInfo.lastOkMs || 0);
+          if (this.cachedPlanInfo.email && freshPlanAgeMs <= 15000) {
+            this.recordAccountQuotaSnapshot(this.cachedPlanInfo, this.cachedQuota);
+            this.lastRecordedAccountQuotaSig = nextSig;
+          }
+        }
       } catch {} finally {
         this.quotaFetchedAtMs = Date.now();
         this.quotaFetchPromise = null;
@@ -4843,9 +5189,282 @@ class AgyCockpitServer {
     }
   }
 
+  getQuotaStoragePaths() {
+    const pluginRoot = path.resolve(__dirname, '..', '..');
+    const fallbackRoot = path.join(os.homedir(), '.gemini', 'config', 'plugins', 'gemini-neko-cockpit');
+    const root = fs.existsSync(pluginRoot) ? pluginRoot : fallbackRoot;
+    return {
+      baselinesPath: path.join(root, 'turn_baselines.json'),
+      logPath: path.join(root, 'prompt_quota_log.json'),
+      accountQuotasPath: path.join(fallbackRoot, 'account_quotas.json')
+    };
+  }
+
+  computeQuotaGroupSignature(quota) {
+    const groups = Array.isArray(quota && quota.groups) ? quota.groups : [];
+    if (groups.length === 0) return '';
+    return groups.map((g) => {
+      const bStr = (Array.isArray(g && g.buckets) ? g.buckets : [])
+        .map((b) => `${b.windowKind || b.windowLabel || ''}:${typeof b.remainingPct === 'number' ? b.remainingPct : ''}:${Number(b.resetMs || b.resetAtMs) || 0}`)
+        .join(',');
+      return `${g.key || ''}|${g.label || ''}|${bStr}`;
+    }).join(';');
+  }
+
+  buildCompactQuotaGroups(quota) {
+    const groups = Array.isArray(quota && quota.groups) ? quota.groups : [];
+    return groups.map((g) => ({
+      key: String((g && g.key) || ''),
+      label: String((g && g.label) || 'Quota'),
+      buckets: (Array.isArray(g && g.buckets) ? g.buckets : []).map((b) => ({
+        windowKind: String((b && b.windowKind) || ''),
+        windowLabel: String((b && b.windowLabel) || ''),
+        remainingPct: typeof b.remainingPct === 'number' ? b.remainingPct : null,
+        usedPct: typeof b.usedPct === 'number' ? b.usedPct : null,
+        resetMs: Number(b.resetMs || b.resetAtMs) || 0
+      }))
+    }));
+  }
+
+  loadAccountQuotas() {
+    try {
+      const { accountQuotasPath } = this.getQuotaStoragePaths();
+      if (!fs.existsSync(accountQuotasPath)) {
+        this.accountQuotasMtimeMs = 0;
+        return {};
+      }
+      const st = fs.statSync(accountQuotasPath);
+      this.accountQuotasMtimeMs = st.mtimeMs || 0;
+      const raw = JSON.parse(fs.readFileSync(accountQuotasPath, 'utf8'));
+      if (raw && raw.version === 1 && raw.accounts && typeof raw.accounts === 'object' && !Array.isArray(raw.accounts)) {
+        return raw.accounts;
+      }
+    } catch {}
+    return {};
+  }
+
+  saveAccountQuotas() {
+    try {
+      const { accountQuotasPath } = this.getQuotaStoragePaths();
+      fs.mkdirSync(path.dirname(accountQuotasPath), { recursive: true });
+      writeJsonAtomic(accountQuotasPath, { version: 1, accounts: this.accountQuotasMap || {} });
+      try {
+        this.accountQuotasMtimeMs = fs.statSync(accountQuotasPath).mtimeMs || 0;
+      } catch {}
+    } catch {}
+  }
+
+  syncAccountQuotasFromDisk() {
+    try {
+      const { accountQuotasPath } = this.getQuotaStoragePaths();
+      if (!fs.existsSync(accountQuotasPath)) {
+        if (this.accountQuotasMtimeMs !== 0) {
+          this.accountQuotasMtimeMs = 0;
+          this.accountQuotasMap = {};
+        }
+        return;
+      }
+      const mt = fs.statSync(accountQuotasPath).mtimeMs || 0;
+      if (mt !== this.accountQuotasMtimeMs) {
+        this.accountQuotasMap = this.loadAccountQuotas();
+      }
+    } catch {}
+  }
+
+  getRememberedAccountQuotasList() {
+    this.syncAccountQuotasFromDisk();
+    return Object.values(this.accountQuotasMap || {})
+      .filter((a) => a && typeof a.email === 'string' && a.email.trim())
+      .sort((a, b) => (Number(b.updatedAtMs) || 0) - (Number(a.updatedAtMs) || 0))
+      .slice(0, 4);
+  }
+
+  recordAccountQuotaSnapshot(planInfo, quota) {
+    const email = String((planInfo && planInfo.email) || '').trim().toLowerCase();
+    if (!email || !quota || !Array.isArray(quota.groups) || quota.groups.length === 0) return;
+    this.syncAccountQuotasFromDisk();
+    const map = { ...(this.accountQuotasMap || {}) };
+    map[email] = {
+      email,
+      userName: String((planInfo && planInfo.userName) || '').trim(),
+      planName: String((planInfo && planInfo.planName) || '').trim(),
+      updatedAtMs: Date.now(),
+      groups: this.buildCompactQuotaGroups(quota)
+    };
+    const sorted = Object.values(map)
+      .filter((a) => a && typeof a.email === 'string' && a.email.trim())
+      .sort((a, b) => (Number(b.updatedAtMs) || 0) - (Number(a.updatedAtMs) || 0))
+      .slice(0, 4);
+    const pruned = {};
+    for (const item of sorted) pruned[item.email] = item;
+    this.accountQuotasMap = pruned;
+    this.saveAccountQuotas();
+  }
+
+  forgetAccountQuota(email) {
+    const key = String(email || '').trim().toLowerCase();
+    if (!key) return this.getRememberedAccountQuotasList();
+    this.syncAccountQuotasFromDisk();
+    if (this.accountQuotasMap && Object.prototype.hasOwnProperty.call(this.accountQuotasMap, key)) {
+      delete this.accountQuotasMap[key];
+      this.saveAccountQuotas();
+      this.stateVersion += 1;
+    }
+    return this.getRememberedAccountQuotasList();
+  }
+
+  loadTurnBaselines() {
+    try {
+      const { baselinesPath } = this.getQuotaStoragePaths();
+      if (fs.existsSync(baselinesPath)) {
+        const raw = JSON.parse(fs.readFileSync(baselinesPath, 'utf8'));
+        if (raw && typeof raw === 'object' && !Array.isArray(raw)) return raw;
+      }
+    } catch {}
+    return {};
+  }
+
+  saveTurnBaselines() {
+    try {
+      const { baselinesPath } = this.getQuotaStoragePaths();
+      fs.mkdirSync(path.dirname(baselinesPath), { recursive: true });
+      fs.writeFileSync(baselinesPath, JSON.stringify(this.turnBaselines || {}), 'utf8');
+    } catch {}
+  }
+
+  extractQuotaUsedPair(quota) {
+    const groups = Array.isArray(quota && quota.groups) ? quota.groups : [];
+    const activeGrp = groups.find((g) => /gemini/i.test(String((g && g.label) || ''))) || groups[0] || null;
+    const buckets = Array.isArray(activeGrp && activeGrp.buckets) ? activeGrp.buckets : [];
+    const b5 = buckets.find((b) => b && b.windowKind === '5h') || buckets[0] || null;
+    const bw = buckets.find((b) => b && b.windowKind === 'weekly') || null;
+    const readUsed = (b) => {
+      if (!b) return null;
+      if (typeof b.usedPct === 'number') return Math.round(b.usedPct * 100) / 100;
+      if (typeof b.remainingPct === 'number') return Math.round((100 - b.remainingPct) * 100) / 100;
+      return null;
+    };
+    return { used5h: readUsed(b5), usedWeek: readUsed(bw) };
+  }
+
+  appendTurnQuotaLog(record) {
+    try {
+      const { logPath } = this.getQuotaStoragePaths();
+      let list = [];
+      if (fs.existsSync(logPath)) {
+        const raw = JSON.parse(fs.readFileSync(logPath, 'utf8'));
+        if (Array.isArray(raw)) list = raw;
+      }
+      const cid = String(record.convId || '').toLowerCase();
+      const nowAt = Number(record.at) || Date.now();
+      const dup = list.some((r) => {
+        if (!r || String(r.convId || '').toLowerCase() !== cid) return false;
+        if (record.promptIndex && r.promptIndex && Number(r.promptIndex) === Number(record.promptIndex)) return true;
+        return Math.abs((Number(r.at) || 0) - nowAt) < 15000;
+      });
+      if (dup) return;
+      list.push(record);
+      if (list.length > 2000) list = list.slice(list.length - 2000);
+      fs.mkdirSync(path.dirname(logPath), { recursive: true });
+      fs.writeFileSync(logPath, JSON.stringify(list), 'utf8');
+    } catch {}
+  }
+
+  async syncTurnQuotaTracking() {
+    if (this.turnQuotaSyncInFlight) return;
+    this.turnQuotaSyncInFlight = true;
+    try {
+      if (!this.cachedQuota) {
+        await this.refreshQuotaSummary({ maxAgeMs: 10000 });
+      }
+      let baselinesDirty = false;
+      const finishedList = [];
+      for (const entry of this.convCache.values()) {
+        if (!entry || entry.isSubagent || !entry.id) continue;
+        const cid = String(entry.id).toLowerCase();
+        const lsMeta = this.lsTrajectoryMeta.get(cid);
+        const isRunning = Boolean(
+          entry.isThinking ||
+          (lsMeta && (lsMeta.status === 'CASCADE_RUN_STATUS_RUNNING' || lsMeta.status === 'CASCADE_RUN_STATUS_BUSY'))
+        );
+        const hasBase = Boolean(this.turnBaselines[cid]);
+        const baseObj = hasBase ? this.turnBaselines[cid] : null;
+        const curPromptIdx = Number(entry.promptCount) || 0;
+        if (hasBase && curPromptIdx > (Number(baseObj.promptIndex) || 0)) {
+          finishedList.push({ entry, base: baseObj });
+          if (isRunning) {
+            if (!this.cachedQuota || Date.now() - (this.cachedQuota.fetchedAtMs || 0) > 8000) {
+              await this.refreshQuotaSummary({ maxAgeMs: 4000 });
+            }
+            const { used5h, usedWeek } = this.extractQuotaUsedPair(this.cachedQuota);
+            this.turnBaselines[cid] = {
+              convId: cid,
+              promptIndex: curPromptIdx,
+              totalTokens: Number(entry.totalTokens) || 0,
+              used5h,
+              usedWeek,
+              startedAt: Date.now()
+            };
+          } else {
+            delete this.turnBaselines[cid];
+          }
+          baselinesDirty = true;
+        } else if (!hasBase && isRunning) {
+          if (!this.cachedQuota || Date.now() - (this.cachedQuota.fetchedAtMs || 0) > 8000) {
+            await this.refreshQuotaSummary({ maxAgeMs: 4000 });
+          }
+          const { used5h, usedWeek } = this.extractQuotaUsedPair(this.cachedQuota);
+          this.turnBaselines[cid] = {
+            convId: cid,
+            promptIndex: Number(entry.promptCount) || 0,
+            totalTokens: Number(entry.totalTokens) || 0,
+            used5h,
+            usedWeek,
+            startedAt: Date.now()
+          };
+          baselinesDirty = true;
+        } else if (hasBase && !isRunning) {
+          finishedList.push({ entry, base: this.turnBaselines[cid] });
+          delete this.turnBaselines[cid];
+          baselinesDirty = true;
+        }
+      }
+      if (baselinesDirty) {
+        this.saveTurnBaselines();
+      }
+      if (finishedList.length > 0) {
+        const freshQuota = await this.refreshQuotaSummary({ maxAgeMs: 1000 });
+        const { used5h: after5h, usedWeek: afterWeek } = this.extractQuotaUsedPair(freshQuota);
+        for (const { entry, base } of finishedList) {
+          const delta5h = (base.used5h !== null && after5h !== null)
+            ? Math.max(0, Math.round((after5h - base.used5h) * 100) / 100)
+            : null;
+          const deltaWeek = (base.usedWeek !== null && afterWeek !== null)
+            ? Math.max(0, Math.round((afterWeek - base.usedWeek) * 100) / 100)
+            : null;
+          const deltaTokens = Math.max(0, (Number(entry.totalTokens) || 0) - (Number(base.totalTokens) || 0));
+          if (delta5h !== null || deltaWeek !== null || deltaTokens > 0) {
+            this.appendTurnQuotaLog({
+              convId: base.convId,
+              promptIndex: base.promptIndex,
+              delta5h,
+              deltaWeek,
+              deltaTokens,
+              model: 'Gemini Models',
+              at: Date.now(),
+              source: 'sidecar'
+            });
+          }
+        }
+      }
+    } catch {} finally {
+      this.turnQuotaSyncInFlight = false;
+    }
+  }
+
   refreshUserPlanAsync(maxAgeMs = 120000) {
     if (this.planFetchPromise) return this.planFetchPromise;
-    if (this.cachedPlanInfo.fetchedAtMs > 0 && Date.now() - this.cachedPlanInfo.fetchedAtMs < maxAgeMs) {
+    if (maxAgeMs > 0 && this.cachedPlanInfo.fetchedAtMs > 0 && Date.now() - this.cachedPlanInfo.fetchedAtMs < maxAgeMs) {
       return Promise.resolve(this.cachedPlanInfo);
     }
     this.planFetchPromise = (async () => {
@@ -4855,11 +5474,13 @@ class AgyCockpitServer {
         }, 5000);
         const us = res && res.userStatus;
         if (us) {
+          const nowMs = Date.now();
           this.cachedPlanInfo = {
             planName: (us.planStatus && us.planStatus.planInfo && us.planStatus.planInfo.planName) || '',
             email: us.email || '',
             userName: us.name || '',
-            fetchedAtMs: Date.now()
+            fetchedAtMs: nowMs,
+            lastOkMs: us.email ? nowMs : (this.cachedPlanInfo.lastOkMs || 0)
           };
         } else {
           this.cachedPlanInfo.fetchedAtMs = Date.now();
@@ -4921,7 +5542,24 @@ class AgyCockpitServer {
       let latestEstimatedTokens = 0;
       let latestTokenBreakdown = null;
       let latestTtftMs = 0;
-      const speedSamples = [];
+      let latestUsageInputTokens = 0;
+      let latestUsageContextTokens = 0;
+      let latestUsageCacheRead = 0;
+      let latestUsageCacheDenom = 0;
+      let recentCacheReadSum = 0;
+      let recentCacheDenomSum = 0;
+      let recentUsageCount = 0;
+      let latestModelKey = '';
+      let lastStepTokPerSec = 0;
+      let lastStepStreamMs = 0;
+      let lastStepOutTok = 0;
+      let lastStepTtftMs = 0;
+      let lastStepEffectiveTokPerSec = 0;
+      let sameModelOutSum = 0;
+      let sameModelStreamMsSum = 0;
+      let chatModelsSeen = 0;
+      const sameModelSamples = [];
+      const fallbackSamples = [];
       for (let i = list.length - 1; i >= 0; i--) {
         const item = list[i];
         if (!item) continue;
@@ -4938,6 +5576,7 @@ class AgyCockpitServer {
           '';
         const cm = item.chatModel;
         if (cm) {
+          chatModelsSeen++;
           const cwm = cm.chatStartMetadata && cm.chatStartMetadata.contextWindowMetadata;
           if (cwm) {
             if (!latestMaxContextTokens && Number(cwm.maxContextTokens) > 0) {
@@ -4963,16 +5602,65 @@ class AgyCockpitServer {
           const streamMs = parseDurationMs(cm.streamingDuration);
           const ttft = parseDurationMs(cm.timeToFirstToken);
           if (!latestTtftMs && ttft > 0) latestTtftMs = ttft;
-          const outTok = Number(cm.usage && (cm.usage.responseOutputTokens || cm.usage.outputTokens)) || 0;
-          if (streamMs >= 80 && outTok > 0 && speedSamples.length < 3) {
-            speedSamples.push(outTok / (streamMs / 1000));
+          const usage = cm.usage || {};
+          const uIn = Number(usage.inputTokens) || 0;
+          const uCacheRead = Number(usage.cacheReadTokens) || 0;
+          const uCacheWrite = Number(usage.cacheWriteTokens) || 0;
+          const respOut = Number(usage.responseOutputTokens) || 0;
+          const thinkOut = Number(usage.thinkingOutputTokens) || 0;
+          const rawOut = Number(usage.outputTokens) || 0;
+          const totalOut = Math.max(rawOut, respOut + thinkOut);
+          const uPromptIn = uIn + uCacheRead + uCacheWrite;
+          const uCtxTot = uPromptIn + totalOut;
+          const itemModelKey = String(cm.model || mEnum || mLabel || '');
+
+          if (uPromptIn > 0 && (cwm || uPromptIn >= 1000)) {
+            if (!latestUsageContextTokens) {
+              latestUsageInputTokens = uPromptIn;
+              latestUsageContextTokens = uCtxTot;
+              latestUsageCacheRead = uCacheRead;
+              latestUsageCacheDenom = uPromptIn;
+            }
+            if (recentUsageCount < 10) {
+              recentCacheReadSum += uCacheRead;
+              recentCacheDenomSum += uPromptIn;
+              recentUsageCount++;
+            }
+          }
+          if (!latestModelKey && itemModelKey && (uPromptIn > 0 || totalOut > 0)) {
+            latestModelKey = itemModelKey;
+          }
+          if (streamMs >= 250 && totalOut >= 15) {
+            const instSpd = Math.round((totalOut / (streamMs / 1000)) * 10) / 10;
+            if (instSpd > 0 && instSpd <= 1500) {
+              if (!lastStepTokPerSec) {
+                lastStepTokPerSec = instSpd;
+                lastStepStreamMs = streamMs;
+                lastStepOutTok = totalOut;
+                lastStepTtftMs = ttft;
+                lastStepEffectiveTokPerSec = (ttft + streamMs) > 0
+                  ? Math.round((totalOut / ((ttft + streamMs) / 1000)) * 10) / 10
+                  : instSpd;
+              }
+              if (streamMs >= 300 && totalOut >= 20) {
+                if (!latestModelKey || !itemModelKey || itemModelKey === latestModelKey) {
+                  if (sameModelSamples.length < 3) {
+                    sameModelSamples.push(instSpd);
+                    sameModelOutSum += totalOut;
+                    sameModelStreamMsSum += streamMs;
+                  }
+                } else if (fallbackSamples.length < 3) {
+                  fallbackSamples.push(instSpd);
+                }
+              }
+            }
           }
         }
         if (!foundEnum && !foundLabel && ((mEnum && mEnum !== 'MODEL_UNSPECIFIED') || mLabel)) {
           foundEnum = mEnum && mEnum !== 'MODEL_UNSPECIFIED' ? mEnum : '';
           foundLabel = mLabel;
         }
-        if (foundEnum && latestMaxContextTokens > 0 && speedSamples.length >= 2) {
+        if (chatModelsSeen >= 12 && foundEnum && latestMaxContextTokens > 0 && latestUsageContextTokens > 0 && sameModelSamples.length >= 3) {
           break;
         }
       }
@@ -4986,16 +5674,39 @@ class AgyCockpitServer {
           foundLabel = catalogHit.label;
         }
       }
-      const avgTokPerSec = speedSamples.length > 0
-        ? Math.round((speedSamples.reduce((a, b) => a + b, 0) / speedSamples.length) * 10) / 10
+      const calcSpeedMedian = (arr) => {
+        if (!arr || arr.length === 0) return 0;
+        const sorted = [...arr].sort((a, b) => a - b);
+        const mid = Math.floor(sorted.length / 2);
+        const raw = sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+        return Math.round(raw * 10) / 10;
+      };
+      const weightedSameModel = sameModelStreamMsSum > 0
+        ? Math.round((sameModelOutSum / (sameModelStreamMsSum / 1000)) * 10) / 10
         : 0;
+      const medianFallback = calcSpeedMedian(sameModelSamples.length > 0 ? sameModelSamples : fallbackSamples);
+      const avgTokPerSec = (lastStepStreamMs >= 1000 && lastStepOutTok >= 80 && lastStepTokPerSec > 0)
+        ? lastStepTokPerSec
+        : (weightedSameModel || lastStepTokPerSec || medianFallback || 0);
+      const latestCacheHitPct = latestUsageCacheDenom > 0
+        ? calcExactCacheHitPct(latestUsageCacheDenom - latestUsageCacheRead, latestUsageCacheRead)
+        : null;
+      const recentCacheHitPct = recentCacheDenomSum > 0
+        ? calcExactCacheHitPct(recentCacheDenomSum - recentCacheReadSum, recentCacheReadSum)
+        : null;
       const prevGm = this.genMetaCache.get(cleanId);
       const gmRecord = {
         maxContextTokens: latestMaxContextTokens || (prevGm ? prevGm.maxContextTokens : 0),
         estimatedTokensUsed: latestEstimatedTokens || (prevGm ? prevGm.estimatedTokensUsed : 0),
         tokenBreakdown: latestTokenBreakdown || (prevGm ? prevGm.tokenBreakdown : null),
+        latestUsageContextTokens: latestUsageContextTokens || (prevGm ? prevGm.latestUsageContextTokens : 0),
+        latestUsageInputTokens: latestUsageInputTokens || (prevGm ? prevGm.latestUsageInputTokens : 0),
+        latestCacheHitPct: latestCacheHitPct !== null ? latestCacheHitPct : (prevGm ? prevGm.latestCacheHitPct : null),
+        recentCacheHitPct: recentCacheHitPct !== null ? recentCacheHitPct : (prevGm ? prevGm.recentCacheHitPct : null),
         tokPerSec: avgTokPerSec || (prevGm ? prevGm.tokPerSec : 0),
-        ttftMs: latestTtftMs || (prevGm ? prevGm.ttftMs : 0),
+        lastStepTokPerSec: lastStepTokPerSec || (prevGm ? prevGm.lastStepTokPerSec : 0),
+        effectiveTokPerSec: lastStepEffectiveTokPerSec || (prevGm ? prevGm.effectiveTokPerSec : 0),
+        ttftMs: lastStepTtftMs || latestTtftMs || (prevGm ? prevGm.ttftMs : 0),
         fetchedAtMs: Date.now()
       };
       this.genMetaCache.set(cleanId, gmRecord);
@@ -5215,9 +5926,9 @@ class AgyCockpitServer {
       }
 
       const { pluginDir, metaPath, repoRoot } = this.readPluginInstallMeta(false);
-      const sidecarDir = path.join(pluginDir, 'sidecars', 'gemini-neko-cockpit');
+      const sidecarDir = path.join(pluginDir, 'sidecars', 'neko-cockpit');
       const targetCommit = st.remoteCommit;
-      const relFiles = ['plugin.json', 'README.md', 'sidecars/agy-cockpit/sidecar.json', 'sidecars/agy-cockpit/server.cjs', 'sidecars/agy-cockpit/ui.html'];
+      const relFiles = ['plugin.json', 'README.md', 'sidecars/neko-cockpit/sidecar.json', 'sidecars/neko-cockpit/server.cjs', 'sidecars/neko-cockpit/ui.html'];
       const fileBuffers = new Map();
 
       if (repoRoot && isDirectory(path.join(repoRoot, '.git'))) {
@@ -5253,7 +5964,7 @@ class AgyCockpitServer {
       let parsedSidecarManifest;
       try {
         const parsedPlugin = JSON.parse(fileBuffers.get('plugin.json').toString('utf-8'));
-        parsedSidecarManifest = JSON.parse(fileBuffers.get('sidecars/agy-cockpit/sidecar.json').toString('utf-8'));
+        parsedSidecarManifest = JSON.parse(fileBuffers.get('sidecars/neko-cockpit/sidecar.json').toString('utf-8'));
         if (!parsedPlugin || typeof parsedPlugin !== 'object' || !parsedSidecarManifest || typeof parsedSidecarManifest !== 'object') {
           throw new Error('Malformed manifest JSON');
         }
@@ -5261,8 +5972,8 @@ class AgyCockpitServer {
         return failUpdate(502, `Invalid manifest in downloaded update: ${err.message}`);
       }
 
-      const serverBuf = fileBuffers.get('sidecars/agy-cockpit/server.cjs');
-      const uiBuf = fileBuffers.get('sidecars/agy-cockpit/ui.html');
+      const serverBuf = fileBuffers.get('sidecars/neko-cockpit/server.cjs');
+      const uiBuf = fileBuffers.get('sidecars/neko-cockpit/ui.html');
       if (!serverBuf || serverBuf.length < 1000 || !uiBuf || uiBuf.length < 1000) {
         return failUpdate(502, 'Downloaded sidecar files are unexpectedly truncated');
       }
@@ -5796,7 +6507,13 @@ class AgyCockpitServer {
           );
         }
       } else {
-        const modelRpcRes = await callLanguageServerRpc('GetCascadeModelConfigData', {}, 4000);
+        let modelRpcRes = await callLanguageServerRpc('GetCascadeModelConfigData', {}, 6000);
+        let parsedCatalog = (!modelRpcRes || modelRpcRes.error) ? null : parseCascadeModelConfigs(modelRpcRes);
+        for (let attempt = 0; attempt < 2 && (!parsedCatalog || parsedCatalog.models.length === 0); attempt++) {
+          await new Promise((r) => setTimeout(r, 2500));
+          modelRpcRes = await callLanguageServerRpc('GetCascadeModelConfigData', {}, 6000);
+          parsedCatalog = (!modelRpcRes || modelRpcRes.error) ? null : parseCascadeModelConfigs(modelRpcRes);
+        }
         if (modelRpcRes && modelRpcRes.error) {
           addContract(
             'language_server_live_rpc',
@@ -5807,8 +6524,7 @@ class AgyCockpitServer {
             'Inspect LanguageServerService/GetCascadeModelConfigData request/response contract in server.cjs:getModelsCatalog().'
           );
         } else {
-          const parsedCatalog = parseCascadeModelConfigs(modelRpcRes);
-          if (parsedCatalog.models.length === 0) {
+          if (!parsedCatalog || parsedCatalog.models.length === 0) {
             addContract(
               'language_server_live_rpc',
               'Live Language Server RPC Probe',
@@ -6011,8 +6727,14 @@ class AgyCockpitServer {
   }
 
   resolveSubagentsState(entry, nowMs = Date.now()) {
-    let waitState = getEntryWaitState(entry, nowMs);
-    let waitToolName = waitState ? (entry.lastStepWaitToolName || '') : '';
+    const lsMeta = this.lsTrajectoryMeta.get(entry.id);
+    const lsWait = lsMeta && Array.isArray(lsMeta.waitingSteps) && lsMeta.waitingSteps.length > 0
+      ? lsMeta.waitingSteps[0]
+      : null;
+    let waitState = lsWait ? lsWait.kind : getEntryWaitState(entry, nowMs);
+    let waitToolName = lsWait
+      ? (lsWait.toolName || lsWait.kind)
+      : (waitState ? (entry.lastStepWaitToolName || '') : '');
     let isThinking = !waitState && isEntryThinking(entry, nowMs);
     const subagents = [];
     const seen = new Set();
@@ -6022,8 +6744,14 @@ class AgyCockpitServer {
       seen.add(childId);
       const child = this.convCache.get(childId);
       if (!child) continue;
-      const cw = getEntryWaitState(child, nowMs);
-      const cwTool = cw ? (child.lastStepWaitToolName || '') : '';
+      const childLsMeta = this.lsTrajectoryMeta.get(child.id);
+      const childLsWait = childLsMeta && Array.isArray(childLsMeta.waitingSteps) && childLsMeta.waitingSteps.length > 0
+        ? childLsMeta.waitingSteps[0]
+        : null;
+      const cw = childLsWait ? childLsWait.kind : getEntryWaitState(child, nowMs);
+      const cwTool = childLsWait
+        ? (childLsWait.toolName || childLsWait.kind)
+        : (cw ? (child.lastStepWaitToolName || '') : '');
       const ct = !cw && isEntryThinking(child, nowMs);
       const fallback = (child.firstPrompt || child.lastPrompt || '').split('\n')[0].trim().slice(0, 80);
       const title =
@@ -6062,11 +6790,20 @@ class AgyCockpitServer {
     const localCeiling = computeMedian((entry.compactTriggerTokens || []).slice(-10));
     const observedCeiling = localCeiling || globalObservedCeiling || 0;
     const currentTokens = entry.currentTokens || 0;
+    const currentInputTokens = entry.currentInputTokens || entry.lastPlannerInputTokens || 0;
     const ceilingExceeded = observedCeiling > 0 && currentTokens > observedCeiling;
     const gm = this.genMetaCache.get(entry.id) || null;
     const lsMeta = this.lsTrajectoryMeta.get(entry.id) || null;
     const serverMaxTokens = (gm && gm.maxContextTokens > 0) ? gm.maxContextTokens : 0;
-    const effectiveCurrentTokens = Math.max(currentTokens, (gm && gm.estimatedTokensUsed) || 0);
+    const authCtx = pickAuthoritativeContext(
+      currentTokens,
+      currentInputTokens,
+      Boolean(entry.afterCheckpointHasPlanner),
+      (entry.compactCount || 0) > 0,
+      gm
+    );
+    const effectiveCurrentTokens = authCtx.contextTokens;
+    const effectiveInputTokens = authCtx.inputTokens;
     const effectiveCeiling = serverMaxTokens || observedCeiling;
     const effectiveExceeded = !serverMaxTokens && observedCeiling > 0 && effectiveCurrentTokens > observedCeiling;
     const contextRatio = effectiveCeiling > 0 && !effectiveExceeded
@@ -6074,8 +6811,16 @@ class AgyCockpitServer {
       : null;
     const roundsCount = Math.max(entry.promptCount || 0, (entry.stepCount > 0 || (lsMeta && lsMeta.stepCount > 0)) ? 1 : 0);
     const stepsCount = Math.max(entry.stepCount || 0, (lsMeta && lsMeta.stepCount) || 0, (entry.lastParsedStepIndex >= 0 ? entry.lastParsedStepIndex + 1 : 0));
-    const cacheHitPct = calcExactCacheHitPct(entry.totalInputTokens, entry.totalCacheReadTokens);
-    const tokPerSec = (gm && gm.tokPerSec > 0) ? gm.tokPerSec : (entry.lastStepSpeedTokPerSec || 0);
+    const activeCacheHitPct = calcExactCacheHitPct(entry.activeInputTokens, entry.activeCacheReadTokens) ?? (gm ? gm.recentCacheHitPct : null);
+    const latestCacheHitPct = (gm && gm.latestCacheHitPct !== null && gm.latestCacheHitPct !== undefined)
+      ? gm.latestCacheHitPct
+      : calcExactCacheHitPct(entry.lastStepInputTokens, entry.lastStepCacheReadTokens);
+    const cumulativeCacheHitPct = calcExactCacheHitPct(entry.totalInputTokens, entry.totalCacheReadTokens);
+    const cacheHitPct = activeCacheHitPct !== null
+      ? activeCacheHitPct
+      : (latestCacheHitPct !== null ? latestCacheHitPct : cumulativeCacheHitPct);
+    const tokPerSec = (gm && gm.tokPerSec > 0) ? gm.tokPerSec : 0;
+    const effectiveTokPerSec = (gm && gm.effectiveTokPerSec > 0) ? gm.effectiveTokPerSec : 0;
     const ttftMs = (gm && gm.ttftMs) || 0;
 
     const drift = this.gitCache.computeDriftForConversation(entry);
@@ -6135,6 +6880,7 @@ class AgyCockpitServer {
       verbatimPrompts,
       compactedPrompts,
       currentTokens: effectiveCurrentTokens,
+      currentInputTokens: effectiveInputTokens,
       rawTranscriptTokens: currentTokens,
       totalInputTokens: entry.totalInputTokens || 0,
       totalCacheReadTokens: entry.totalCacheReadTokens || 0,
@@ -6143,8 +6889,12 @@ class AgyCockpitServer {
       rounds: roundsCount,
       steps: stepsCount,
       tokPerSec,
+      effectiveTokPerSec,
       ttftMs,
       cacheHitPct,
+      activeCacheHitPct,
+      latestCacheHitPct,
+      cumulativeCacheHitPct,
       observedCeiling: effectiveCeiling,
       serverMaxContextTokens: serverMaxTokens,
       contextSource: serverMaxTokens > 0 ? 'server' : 'observed',
@@ -6677,6 +7427,8 @@ class AgyCockpitServer {
       availableModels: this.cachedModelsCatalog.models,
       defaultModelEnum: this.cachedModelsCatalog.defaultModelEnum || '',
       quota: this.cachedQuota,
+      plan: this.cachedPlanInfo,
+      accountQuotas: this.getRememberedAccountQuotasList(),
       diagnostics: this.getDiagnosticsStatusPayload(query),
       pluginUpdate: this.getPluginUpdatePayload(),
       workspaces,
@@ -6697,12 +7449,78 @@ class AgyCockpitServer {
       return { status: 404, body: { error: 'Conversation not found' } };
     }
     const drift = this.gitCache.computeDriftForConversation(entry);
+    let prompts = [...entry.prompts];
+    let total5hPct = 0;
+    let totalWeekPct = 0;
+    try {
+      const logCandidates = [
+        path.join(__dirname, '..', '..', 'prompt_quota_log.json'),
+        path.join(os.homedir(), '.gemini', 'config', 'plugins', 'gemini-neko-cockpit', 'prompt_quota_log.json')
+      ];
+      const logPath = logCandidates.find((p) => fs.existsSync(p));
+      if (logPath) {
+        const rawLog = JSON.parse(fs.readFileSync(logPath, 'utf8'));
+        if (Array.isArray(rawLog)) {
+          const convLogs = rawLog
+            .filter((r) => r && String(r.convId || '').toLowerCase() === convId)
+            .sort((a, b) => (Number(a.at) || 0) - (Number(b.at) || 0));
+          for (const r of convLogs) {
+            if (typeof r.delta5h === 'number') total5hPct += r.delta5h;
+            if (typeof r.deltaWeek === 'number') totalWeekPct += r.deltaWeek;
+          }
+          total5hPct = Math.round(total5hPct * 100) / 100;
+          totalWeekPct = Math.round(totalWeekPct * 100) / 100;
+          const pTimes = prompts.map((p) => {
+            const t = Date.parse(p.createdAt || '');
+            return Number.isFinite(t) ? t : 0;
+          });
+          prompts = prompts.map((p, idx) => {
+            const startMs = pTimes[idx];
+            const endMs = idx + 1 < pTimes.length && pTimes[idx + 1] > startMs ? pTimes[idx + 1] : Infinity;
+            let q5 = 0;
+            let qw = 0;
+            let qTok = 0;
+            let matched = false;
+            if (startMs > 0 || p.index) {
+              for (const r of convLogs) {
+                if (r.promptIndex && p.index && Number(r.promptIndex) === Number(p.index)) {
+                  matched = true;
+                  if (typeof r.delta5h === 'number') q5 += r.delta5h;
+                  if (typeof r.deltaWeek === 'number') qw += r.deltaWeek;
+                  if (typeof r.deltaTokens === 'number') qTok += r.deltaTokens;
+                  continue;
+                }
+                if (!r.promptIndex && startMs > 0) {
+                  const at = Number(r.at) || 0;
+                  if (at >= startMs - 5000 && at < endMs) {
+                    matched = true;
+                    if (typeof r.delta5h === 'number') q5 += r.delta5h;
+                    if (typeof r.deltaWeek === 'number') qw += r.deltaWeek;
+                    if (typeof r.deltaTokens === 'number') qTok += r.deltaTokens;
+                  }
+                }
+              }
+            }
+            return matched
+              ? {
+                  ...p,
+                  quota5hPct: Math.round(q5 * 100) / 100,
+                  quotaWeekPct: Math.round(qw * 100) / 100,
+                  deltaTokens: qTok
+                }
+              : p;
+          });
+        }
+      }
+    } catch {}
     return {
       status: 200,
       body: {
         id: entry.id,
         checkpointOverview: entry.checkpointOverview,
-        prompts: [...entry.prompts].reverse(),
+        prompts: prompts.reverse(),
+        total5hPct,
+        totalWeekPct,
         missedCommits: drift.missedCommits,
         commitsBehind: drift.commitsBehind
       }
@@ -6726,7 +7544,7 @@ class AgyCockpitServer {
     return computeMedian(allRecentCompactTokens);
   }
 
-  handleContextBreakdown(query) {
+  async handleContextBreakdown(query) {
     const convId = (query.id || '').trim().toLowerCase();
     if (!UUID_RE.test(convId)) {
       return { status: 400, body: { error: 'Invalid conversation id' } };
@@ -6736,34 +7554,68 @@ class AgyCockpitServer {
     if (!entry && !isFile(transcriptPath)) {
       return { status: 404, body: { error: 'Conversation not found' } };
     }
+    let gm = this.genMetaCache.get(convId) || null;
+    if (!gm || (entry && (entry.mtimeMs || 0) > (gm.fetchedAtMs || 0) + 1000)) {
+      await Promise.race([
+        this.resolveConversationModelAsync(convId, false),
+        new Promise((r) => setTimeout(r, 1200))
+      ]);
+      gm = this.genMetaCache.get(convId) || null;
+    }
     const localCeiling = entry ? computeMedian((entry.compactTriggerTokens || []).slice(-10)) : 0;
     const observedCeiling = localCeiling || this.getGlobalObservedCeiling() || 0;
-    const gm = this.genMetaCache.get(convId) || null;
     const effCeiling = (gm && gm.maxContextTokens > 0) ? gm.maxContextTokens : observedCeiling;
     const body = buildContextBreakdownForTranscript(convId, transcriptPath, entry, effCeiling);
     if (gm) {
       if (gm.maxContextTokens > 0) {
         body.observedCeiling = gm.maxContextTokens;
         body.serverMaxContextTokens = gm.maxContextTokens;
-        body.ceilingExceeded = false;
         body.contextSource = 'server';
       }
-      if (gm.estimatedTokensUsed > 0) {
-        body.currentTokens = Math.max(body.currentTokens || 0, gm.estimatedTokensUsed);
+      const authCtx = pickAuthoritativeContext(
+        body.currentTokens || 0,
+        body.currentInputTokens || 0,
+        Boolean(body.afterCheckpointHasPlanner),
+        (body.compactCount || 0) > 0,
+        gm
+      );
+      body.currentTokens = authCtx.contextTokens;
+      body.currentInputTokens = authCtx.inputTokens;
+      const effCeil = body.observedCeiling || 0;
+      body.ceilingExceeded = !body.serverMaxContextTokens && effCeil > 0 && (body.currentTokens || 0) > effCeil;
+      body.contextRatio = effCeil > 0 && !body.ceilingExceeded
+        ? Math.min(1, (body.currentTokens || 0) / effCeil)
+        : null;
+      if (gm.tokenBreakdown) {
+        body.serverTokenBreakdown = scaleTokenBreakdown(
+          gm.tokenBreakdown,
+          body.currentInputTokens || 0,
+          body.currentTokens || 0
+        );
       }
-      if (gm.tokenBreakdown) body.serverTokenBreakdown = gm.tokenBreakdown;
       body.tokPerSec = gm.tokPerSec || 0;
+      body.effectiveTokPerSec = gm.effectiveTokPerSec || 0;
       body.ttftMs = gm.ttftMs || 0;
     }
+    const activeHit = body.activeCacheHitPct !== null && body.activeCacheHitPct !== undefined
+      ? body.activeCacheHitPct
+      : (gm && gm.recentCacheHitPct !== null && gm.recentCacheHitPct !== undefined ? gm.recentCacheHitPct : null);
+    const latestHit = (gm && gm.latestCacheHitPct !== null && gm.latestCacheHitPct !== undefined)
+      ? gm.latestCacheHitPct
+      : body.latestCacheHitPct;
+    const cumHit = body.cumulativeCacheHitPct;
+    body.activeCacheHitPct = activeHit;
+    body.latestCacheHitPct = latestHit;
+    body.cumulativeCacheHitPct = cumHit;
+    body.cacheHitPct = activeHit !== null ? activeHit : (latestHit !== null ? latestHit : cumHit);
     if (entry) {
       const lsMeta = this.lsTrajectoryMeta.get(convId);
       body.rounds = Math.max(entry.promptCount || 0, 1);
       body.steps = Math.max(entry.stepCount || 0, (lsMeta && lsMeta.stepCount) || 0);
-      body.cacheHitPct = calcExactCacheHitPct(entry.totalInputTokens, entry.totalCacheReadTokens);
-      body.totalInputTokens = entry.totalInputTokens || 0;
-      body.totalCacheReadTokens = entry.totalCacheReadTokens || 0;
-      body.totalOutputTokens = entry.totalOutputTokens || 0;
-      body.totalTokens = entry.totalTokens || 0;
+      body.totalInputTokens = body.cumInputTokens > 0 ? body.cumInputTokens : (entry.totalInputTokens || 0);
+      body.totalCacheReadTokens = body.cumCacheReadTokens > 0 ? body.cumCacheReadTokens : (entry.totalCacheReadTokens || 0);
+      body.totalOutputTokens = body.cumOutputTokens > 0 ? body.cumOutputTokens : (entry.totalOutputTokens || 0);
+      body.totalTokens = body.totalInputTokens + body.totalCacheReadTokens + body.totalOutputTokens;
     }
     return { status: 200, body };
   }
@@ -6791,6 +7643,215 @@ class AgyCockpitServer {
         latestHandoffMs: entry.latestHandoffMs || 0,
         latestHandoffPrompt: entry.latestHandoffPrompt || '',
         promptForAgentHandoff
+      }
+    };
+  }
+
+  handleDailyTokens(query = {}) {
+    const reqDays = Math.max(1, Math.min(366, parseInt(String(query.days || '14'), 10) || 14));
+    this.refreshIndex({ force: query.refresh === '1' });
+
+    const byDate = new Map();
+    const allTime = {
+      totalTokens: 0,
+      inputTokens: 0,
+      cacheReadTokens: 0,
+      outputTokens: 0,
+      activeDates: new Set()
+    };
+
+    const getOrInitAgg = (dateKey) => {
+      let agg = byDate.get(dateKey);
+      if (!agg) {
+        agg = {
+          date: dateKey,
+          inputTokens: 0,
+          cacheReadTokens: 0,
+          outputTokens: 0,
+          totalTokens: 0,
+          subagentTokens: 0,
+          conversations: 0,
+          subagentConversations: 0,
+          rounds: 0,
+          steps: 0,
+          models: new Map()
+        };
+        byDate.set(dateKey, agg);
+      }
+      return agg;
+    };
+
+    for (const entry of this.convCache.values()) {
+      if (!entry || this.deletedConvIds.has(entry.id)) continue;
+      const daily = entry.dailyUsage;
+      if (!daily || typeof daily !== 'object') continue;
+      for (const [dateKey, b] of Object.entries(daily)) {
+        if (!b || typeof b !== 'object' || !/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) continue;
+        const inTok = Number(b.inTok) || 0;
+        const cacheTok = Number(b.cacheTok) || 0;
+        const outTok = Number(b.outTok) || 0;
+        const totTok = inTok + cacheTok + outTok;
+        const rounds = Number(b.rounds) || 0;
+        const steps = Number(b.steps) || 0;
+        if (totTok <= 0 && rounds <= 0 && steps <= 0) continue;
+
+        const agg = getOrInitAgg(dateKey);
+        agg.inputTokens += inTok;
+        agg.cacheReadTokens += cacheTok;
+        agg.outputTokens += outTok;
+        agg.totalTokens += totTok;
+        agg.steps += steps;
+
+        if (entry.isSubagent) {
+          agg.subagentTokens += totTok;
+          if (totTok > 0) agg.subagentConversations += 1;
+        } else {
+          agg.rounds += rounds;
+          if (totTok > 0 || rounds > 0) agg.conversations += 1;
+        }
+
+        if (b.models && typeof b.models === 'object') {
+          for (const [mKey, mTok] of Object.entries(b.models)) {
+            const val = Number(mTok) || 0;
+            if (!mKey || val <= 0) continue;
+            const lbl = this.lookupModelLabel(mKey) || mKey;
+            agg.models.set(lbl, (agg.models.get(lbl) || 0) + val);
+          }
+        }
+
+        allTime.inputTokens += inTok;
+        allTime.cacheReadTokens += cacheTok;
+        allTime.outputTokens += outTok;
+        allTime.totalTokens += totTok;
+        if (totTok > 0) allTime.activeDates.add(dateKey);
+      }
+    }
+
+    const nowDate = new Date();
+    const days = [];
+    let rangeInput = 0;
+    let rangeCache = 0;
+    let rangeOutput = 0;
+    let rangeTotal = 0;
+    let rangeActiveDays = 0;
+    let peakDate = '';
+    let peakTokens = 0;
+
+    for (let i = 0; i < reqDays; i++) {
+      const dt = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate() - i);
+      const dateKey = formatLocalDateKey(dt.getTime());
+      const agg = byDate.get(dateKey);
+      const inTok = agg ? agg.inputTokens : 0;
+      const cacheTok = agg ? agg.cacheReadTokens : 0;
+      const outTok = agg ? agg.outputTokens : 0;
+      const totTok = agg ? agg.totalTokens : 0;
+      const modelsList = agg
+        ? [...agg.models.entries()]
+            .map(([model, tokens]) => ({ model, tokens }))
+            .sort((a, b) => b.tokens - a.tokens)
+            .slice(0, 6)
+        : [];
+      const dayItem = {
+        date: dateKey,
+        shortDate: dateKey.slice(5),
+        weekday: getWeekdayZh(dateKey),
+        isToday: i === 0,
+        isYesterday: i === 1,
+        totalTokens: totTok,
+        inputTokens: inTok,
+        cacheReadTokens: cacheTok,
+        outputTokens: outTok,
+        subagentTokens: agg ? agg.subagentTokens : 0,
+        cacheHitPct: calcExactCacheHitPct(inTok, cacheTok),
+        conversations: agg ? agg.conversations : 0,
+        subagentConversations: agg ? agg.subagentConversations : 0,
+        rounds: agg ? agg.rounds : 0,
+        steps: agg ? agg.steps : 0,
+        topModel: modelsList.length > 0 ? modelsList[0].model : '',
+        models: modelsList
+      };
+      days.push(dayItem);
+
+      rangeInput += inTok;
+      rangeCache += cacheTok;
+      rangeOutput += outTok;
+      rangeTotal += totTok;
+      if (totTok > 0) rangeActiveDays += 1;
+      if (totTok > peakTokens) {
+        peakTokens = totTok;
+        peakDate = dateKey;
+      }
+    }
+
+    const today = days[0] || null;
+    const yesterday = days[1] || null;
+    let fallbackYesterday = null;
+    if (!yesterday) {
+      const yDt = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate() - 1);
+      const yKey = formatLocalDateKey(yDt.getTime());
+      const yAgg = byDate.get(yKey);
+      if (yAgg) {
+        const yIn = yAgg.inputTokens;
+        const yCache = yAgg.cacheReadTokens;
+        const yOut = yAgg.outputTokens;
+        const yTot = yAgg.totalTokens;
+        const yModels = [...yAgg.models.entries()]
+          .map(([model, tokens]) => ({ model, tokens }))
+          .sort((a, b) => b.tokens - a.tokens)
+          .slice(0, 6);
+        fallbackYesterday = {
+          date: yKey,
+          shortDate: yKey.slice(5),
+          weekday: getWeekdayZh(yKey),
+          isToday: false,
+          isYesterday: true,
+          totalTokens: yTot,
+          inputTokens: yIn,
+          cacheReadTokens: yCache,
+          outputTokens: yOut,
+          subagentTokens: yAgg.subagentTokens,
+          cacheHitPct: calcExactCacheHitPct(yIn, yCache),
+          conversations: yAgg.conversations,
+          subagentConversations: yAgg.subagentConversations,
+          rounds: yAgg.rounds,
+          steps: yAgg.steps,
+          topModel: yModels.length > 0 ? yModels[0].model : '',
+          models: yModels
+        };
+      }
+    }
+
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        ts: Date.now(),
+        tzOffsetMin: nowDate.getTimezoneOffset(),
+        daysCount: reqDays,
+        today,
+        yesterday: yesterday || fallbackYesterday,
+        rangeSummary: {
+          days: reqDays,
+          totalTokens: rangeTotal,
+          inputTokens: rangeInput,
+          cacheReadTokens: rangeCache,
+          outputTokens: rangeOutput,
+          cacheHitPct: calcExactCacheHitPct(rangeInput, rangeCache),
+          activeDays: rangeActiveDays,
+          avgPerDay: Math.round(rangeTotal / reqDays),
+          avgPerActiveDay: rangeActiveDays > 0 ? Math.round(rangeTotal / rangeActiveDays) : 0,
+          peakDate,
+          peakTokens
+        },
+        allTimeSummary: {
+          totalTokens: allTime.totalTokens,
+          inputTokens: allTime.inputTokens,
+          cacheReadTokens: allTime.cacheReadTokens,
+          outputTokens: allTime.outputTokens,
+          cacheHitPct: calcExactCacheHitPct(allTime.inputTokens, allTime.cacheReadTokens),
+          activeDays: allTime.activeDates.size
+        },
+        days
       }
     };
   }
@@ -6927,7 +7988,7 @@ class AgyCockpitServer {
     }
 
     if (req.method === 'GET' && pathname === '/api/context-breakdown') {
-      const { status, body } = this.handleContextBreakdown(query);
+      const { status, body } = await this.handleContextBreakdown(query);
       sendJson(res, status, body);
       return;
     }
@@ -6938,9 +7999,17 @@ class AgyCockpitServer {
       return;
     }
 
+    if (req.method === 'GET' && pathname === '/api/daily-tokens') {
+      const { status, body } = this.handleDailyTokens(query);
+      sendJson(res, status, body);
+      return;
+    }
+
     if (req.method === 'GET' && pathname === '/api/hud-summary') {
       if (!this.trajectoriesInitialSyncDone) {
         await this.syncTrajectoriesFromLanguageServer(false);
+      } else {
+        void this.syncTrajectoriesFromLanguageServer(query.refresh === '1');
       }
       void this.refreshQuotaSummary({ maxAgeMs: query.refresh === '1' ? 4000 : 20000, forceRemote: query.refresh === '1' });
       void this.refreshUserPlanAsync();
@@ -6997,15 +8066,42 @@ class AgyCockpitServer {
         void this.resolveConversationModelAsync(activeCard.id, query.refresh === '1');
       }
       const gm = activeCard ? (this.genMetaCache.get(activeCard.id) || null) : null;
+      const waitingProjects = [];
+      for (const [cid, meta] of this.lsTrajectoryMeta.entries()) {
+        if (!meta || !Array.isArray(meta.waitingSteps) || meta.waitingSteps.length === 0) continue;
+        const ws0 = meta.waitingSteps[0];
+        const proj = meta.projectId ? this.projectsRegistry.get(meta.projectId) : null;
+        const projName =
+          (proj && proj.name) ||
+          (meta.workspacePath ? getWorkspaceLabel(meta.workspacePath) : '') ||
+          meta.annotTitle ||
+          meta.summary ||
+          '当前项目';
+        waitingProjects.push({
+          key: `${cid}:${ws0.stepIndex}`,
+          convId: cid,
+          projectId: meta.projectId || '',
+          projectName: projName,
+          convTitle: meta.annotTitle || meta.summary || '',
+          kind: ws0.kind || 'review',
+          label: ws0.label || '审查需求待确认',
+          stepIndex: ws0.stepIndex,
+          updatedAtMs: meta.lastModifiedMs || 0
+        });
+      }
+      waitingProjects.sort((a, b) => (b.updatedAtMs || 0) - (a.updatedAtMs || 0));
+
       sendJson(res, 200, {
         ok: true,
         ts: Date.now(),
         port: this.port,
         strict: strictMode,
         requestedConvId: reqConvId || '',
+        waitingProjects,
         conv: activeCard ? {
           id: activeCard.id,
           title: activeCard.title,
+          projectName: activeCard.workspaceName || '',
           isThinking: activeCard.isThinking,
           waitState: activeCard.waitState,
           waitToolName: activeCard.waitToolName,
@@ -7014,12 +8110,16 @@ class AgyCockpitServer {
           rounds: activeCard.rounds || 0,
           steps: activeCard.steps || 0,
           tokPerSec: activeCard.tokPerSec || 0,
+          effectiveTokPerSec: activeCard.effectiveTokPerSec || 0,
           ttftMs: activeCard.ttftMs || 0,
           totalTokens: activeCard.totalTokens || 0,
           inputTokens: activeCard.totalInputTokens || 0,
           cacheReadTokens: activeCard.totalCacheReadTokens || 0,
           outputTokens: activeCard.totalOutputTokens || 0,
           cacheHitPct: activeCard.cacheHitPct,
+          activeCacheHitPct: activeCard.activeCacheHitPct,
+          latestCacheHitPct: activeCard.latestCacheHitPct,
+          cumulativeCacheHitPct: activeCard.cumulativeCacheHitPct,
           contextTokens: activeCard.currentTokens || 0,
           contextMaxTokens: activeCard.observedCeiling || 0,
           contextPct: activeCard.contextRatio !== null ? Math.round(activeCard.contextRatio * 1000) / 10 : null,
@@ -7030,10 +8130,13 @@ class AgyCockpitServer {
           compactedPrompts: activeCard.compactedPrompts || 0,
           subagentCount: Array.isArray(activeCard.subagents) ? activeCard.subagents.length : 0,
           subagentTokens: activeCard.subagentTokens || 0,
-          tokenBreakdown: gm ? gm.tokenBreakdown : null
+          tokenBreakdown: (gm && gm.tokenBreakdown)
+            ? scaleTokenBreakdown(gm.tokenBreakdown, activeCard.currentInputTokens || 0, activeCard.currentTokens || 0)
+            : null
         } : exactStub,
         quota: statusPayload.quota || this.cachedQuota || null,
-        plan: this.cachedPlanInfo
+        plan: this.cachedPlanInfo,
+        accountQuotas: this.getRememberedAccountQuotasList()
       });
       return;
     }
@@ -7041,7 +8144,20 @@ class AgyCockpitServer {
     if (req.method === 'GET' && pathname === '/api/quota') {
       const forceRemote = query.refresh === '1';
       const quota = await this.refreshQuotaSummary({ maxAgeMs: forceRemote ? 5000 : 60000, forceRemote });
-      sendJson(res, 200, { quota: quota || null, version: this.stateVersion });
+      sendJson(res, 200, {
+        quota: quota || null,
+        plan: this.cachedPlanInfo,
+        accountQuotas: this.getRememberedAccountQuotasList(),
+        version: this.stateVersion
+      });
+      return;
+    }
+
+    if (req.method === 'POST' && pathname === '/api/account-quotas/forget') {
+      const body = await readJsonBody(req);
+      const email = body && typeof body.email === 'string' ? body.email : '';
+      const accountQuotas = this.forgetAccountQuota(email);
+      sendJson(res, 200, { ok: true, accountQuotas });
       return;
     }
 
@@ -7551,6 +8667,10 @@ class AgyCockpitServer {
         // Local assembled plugin: skip upstream agy-cockpit remote update overwrite
         this.pluginUpdateTimer = setInterval(() => void this.checkPluginUpdate(false), PLUGIN_UPDATE_CHECK_INTERVAL_MS);
         this.pluginUpdateTimer.unref?.();
+        this.turnQuotaTimer = setInterval(() => {
+          void this.syncTrajectoriesFromLanguageServer(false);
+        }, 5000);
+        this.turnQuotaTimer.unref?.();
         resolve(srv);
       });
     });
@@ -7566,6 +8686,10 @@ class AgyCockpitServer {
   }
 
   async stop() {
+    if (this.turnQuotaTimer) {
+      clearInterval(this.turnQuotaTimer);
+      this.turnQuotaTimer = null;
+    }
     if (this.pluginUpdateTimer) {
       clearInterval(this.pluginUpdateTimer);
       this.pluginUpdateTimer = null;

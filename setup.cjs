@@ -135,6 +135,22 @@ function installSidecarPlugin() {
       }
     }
   }
+  const skinsSrcDir = path.join(REPO_ROOT, 'assets', 'skins');
+  const skinsDestDir = path.join(ASSETS_DEST_DIR, 'skins');
+  if (fs.existsSync(skinsSrcDir)) {
+    fs.mkdirSync(skinsDestDir, { recursive: true });
+    for (const skinName of fs.readdirSync(skinsSrcDir)) {
+      const srcSub = path.join(skinsSrcDir, skinName);
+      if (!fs.statSync(srcSub).isDirectory()) continue;
+      const destSub = path.join(skinsDestDir, skinName);
+      fs.mkdirSync(destSub, { recursive: true });
+      for (const f of fs.readdirSync(srcSub)) {
+        if (/\.(webp|png)$/i.test(f)) {
+          fs.copyFileSync(path.join(srcSub, f), path.join(destSub, f));
+        }
+      }
+    }
+  }
   const soundsSrcDir = path.join(REPO_ROOT, 'assets', 'sounds');
   const soundsDestDir = path.join(ASSETS_DEST_DIR, 'sounds');
   if (fs.existsSync(soundsSrcDir)) {
@@ -158,6 +174,27 @@ function installSidecarPlugin() {
     fs.readFileSync(path.join(REPO_ROOT, 'sidecars', 'neko-cockpit', 'sidecar.json'), 'utf8')
   );
   sidecarManifest.command = nodeBin;
+  // Preserve show_in_toolbar preference if already pinned by the user
+  try {
+    let keepPinned = false;
+    const existingManifestPath = path.join(SIDECAR_DEST_DIR, 'sidecar.json');
+    if (fs.existsSync(existingManifestPath)) {
+      const existingManifest = JSON.parse(fs.readFileSync(existingManifestPath, 'utf8'));
+      if (existingManifest && existingManifest.ui_config && Array.isArray(existingManifest.ui_config.views) && existingManifest.ui_config.views[0] && existingManifest.ui_config.views[0].show_in_toolbar === true) {
+        keepPinned = true;
+      }
+    }
+    const prefsPath = path.join(PLUGIN_DEST_DIR, 'hud_prefs.json');
+    if (!keepPinned && fs.existsSync(prefsPath)) {
+      const savedPrefs = JSON.parse(fs.readFileSync(prefsPath, 'utf8'));
+      if (savedPrefs && savedPrefs.pinObserverToolbar === true) {
+        keepPinned = true;
+      }
+    }
+    if (keepPinned && sidecarManifest.ui_config && Array.isArray(sidecarManifest.ui_config.views) && sidecarManifest.ui_config.views[0]) {
+      sidecarManifest.ui_config.views[0].show_in_toolbar = true;
+    }
+  } catch {}
   fs.writeFileSync(
     path.join(SIDECAR_DEST_DIR, 'sidecar.json'),
     JSON.stringify(sidecarManifest, null, 2) + '\n',
@@ -169,6 +206,46 @@ function installSidecarPlugin() {
       path.join(REPO_ROOT, 'sidecars', 'neko-cockpit', filename),
       path.join(SIDECAR_DEST_DIR, filename)
     );
+  }
+
+  // Keep existing ag-plugin-hub cached copy in sync (never creates .ag-plugin-hub if absent)
+  const hubPluginDir = path.join(os.homedir(), '.ag-plugin-hub', 'plugins', PLUGIN_ID);
+  if (fs.existsSync(hubPluginDir)) {
+    const syncPairs = [
+      ['plugin.json', 'plugin.json'],
+      [path.join('hud', 'main_bridge.js'), path.join('hud', 'main_bridge.js')],
+      [path.join('hud', 'preload_hud.js'), path.join('hud', 'preload_hud.js')],
+      [path.join('sidecars', 'neko-cockpit', 'server.cjs'), path.join('sidecars', 'neko-cockpit', 'server.cjs')],
+      [path.join('sidecars', 'neko-cockpit', 'ui.html'), path.join('sidecars', 'neko-cockpit', 'ui.html')]
+    ];
+    let syncedCount = 0;
+    for (const [srcRel, destRel] of syncPairs) {
+      const src = path.join(REPO_ROOT, srcRel);
+      const dest = path.join(hubPluginDir, destRel);
+      if (fs.existsSync(src)) {
+        fs.mkdirSync(path.dirname(dest), { recursive: true });
+        fs.copyFileSync(src, dest);
+        syncedCount++;
+      }
+    }
+    if (syncedCount > 0) {
+      console.log(`[gemini-neko-cockpit] Synced ${syncedCount} files to existing Plugin Hub copy: ${hubPluginDir}`);
+    }
+    const resolvedPath = path.join(hubPluginDir, 'ag-hub-resolved.json');
+    if (fs.existsSync(resolvedPath)) {
+      try {
+        const resolved = JSON.parse(fs.readFileSync(resolvedPath, 'utf8'));
+        const repoPlugin = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'plugin.json'), 'utf8'));
+        const bridgeSrc = fs.readFileSync(path.join(REPO_ROOT, 'hud', 'main_bridge.js'), 'utf8');
+        const ipcChannels = Array.from(
+          new Set([...bridgeSrc.matchAll(/ipcMain\.handle\(\s*['"]([^'"]+)['"]/g)].map((m) => m[1]))
+        ).sort();
+        if (repoPlugin.version) resolved.version = repoPlugin.version;
+        if (repoPlugin.description) resolved.description = repoPlugin.description;
+        if (ipcChannels.length > 0) resolved.ipcChannels = ipcChannels;
+        fs.writeFileSync(resolvedPath, JSON.stringify(resolved, null, 2) + '\n', 'utf8');
+      } catch {}
+    }
   }
 
   restartRunningSidecarServer();
@@ -242,30 +319,53 @@ function buildPatchedAsar(resourcesDir, stripOnly = false) {
   }
 }
 
+function sleepSync(ms) {
+  try {
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+  } catch {
+    const end = Date.now() + ms;
+    while (Date.now() < end) {}
+  }
+}
+
 function trySwapStagedAsar(asarPath, stagedPath, allowKill) {
   if (!fs.existsSync(stagedPath)) return { applied: false, reason: 'No staged asar' };
-  if (allowKill && isAntigravityRunning()) {
+  const killed = Boolean(allowKill && isAntigravityRunning());
+  if (killed) {
     killAntigravityWindows();
   }
-  const tmpPrev = `${asarPath}.prev.${Date.now()}`;
-  try {
-    // On Windows, if Antigravity.exe is running, app.asar is locked and rename/copy will throw EBUSY/EPERM.
-    const fd = fs.openSync(asarPath, 'r+');
-    fs.closeSync(fd);
-    fs.copyFileSync(asarPath, tmpPrev);
-    fs.copyFileSync(stagedPath, asarPath);
-    fs.rmSync(stagedPath, { force: true });
-    fs.rmSync(tmpPrev, { force: true });
-    return { applied: true };
-  } catch (err) {
+  const maxAttempts = allowKill ? 20 : 1;
+  const retryDelayMs = 150;
+  let lastErr = null;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const tmpPrev = `${asarPath}.prev.${Date.now()}`;
     try {
-      if (fs.existsSync(tmpPrev)) {
-        fs.copyFileSync(tmpPrev, asarPath);
-        fs.rmSync(tmpPrev, { force: true });
+      // On Windows, if Antigravity.exe is running, app.asar is locked and rename/copy will throw EBUSY/EPERM.
+      const fd = fs.openSync(asarPath, 'r+');
+      fs.closeSync(fd);
+      fs.copyFileSync(asarPath, tmpPrev);
+      fs.copyFileSync(stagedPath, asarPath);
+      fs.rmSync(stagedPath, { force: true });
+      fs.rmSync(tmpPrev, { force: true });
+      return { applied: true };
+    } catch (err) {
+      lastErr = err;
+      try {
+        if (fs.existsSync(tmpPrev)) {
+          fs.copyFileSync(tmpPrev, asarPath);
+          fs.rmSync(tmpPrev, { force: true });
+        }
+      } catch {}
+      const code = err && err.code;
+      const retryable = code === 'EBUSY' || code === 'EPERM' || code === 'EACCES';
+      if (attempt < maxAttempts && retryable) {
+        sleepSync(retryDelayMs);
+        continue;
       }
-    } catch {}
-    return { applied: false, reason: err.code || err.message, locked: true };
+      break;
+    }
   }
+  return { applied: false, reason: (lastErr && (lastErr.code || lastErr.message)) || 'Swap failed', locked: true };
 }
 
 function checkAsarStatus(resourcesDir) {
@@ -274,9 +374,21 @@ function checkAsarStatus(resourcesDir) {
     asarExists: false,
     hudMainPatched: false,
     hudPreloadPatched: false,
+    hubBootstrapPatched: false,
+    hubPluginActive: false,
     zhLocalizationIntact: false,
     stagedReady: false
   };
+  try {
+    const hubHome = process.env.AG_PLUGIN_HUB_HOME || path.join(os.homedir(), '.ag-plugin-hub');
+    const hubStatePath = path.join(hubHome, 'state.json');
+    const hubPreloadPath = path.join(hubHome, 'plugins', PLUGIN_ID, 'hud', 'preload_hud.js');
+    if (fs.existsSync(hubStatePath) && fs.existsSync(hubPreloadPath)) {
+      const hubState = JSON.parse(fs.readFileSync(hubStatePath, 'utf8'));
+      const st = hubState && hubState.runtimeStatuses && hubState.runtimeStatuses[PLUGIN_ID];
+      out.hubPluginActive = Boolean(st && st.status === 'active');
+    }
+  } catch {}
   if (!resourcesDir) return out;
   const asarPath = path.join(resourcesDir, 'app.asar');
   const stagedPath = path.join(resourcesDir, 'app.asar.neko-staged');
@@ -287,13 +399,18 @@ function checkAsarStatus(resourcesDir) {
     const layout = readAsarLayout(asarPath);
     const mainFile = layout.files.get('dist/main.js');
     const preloadFile = layout.files.get('dist/preload.js');
+    let hubMain = false;
+    let hubPreload = false;
     if (mainFile && mainFile.body) {
       out.hudMainPatched = mainFile.body.includes(Buffer.from(HUD_BEGIN, 'utf8'));
+      hubMain = mainFile.body.includes(Buffer.from('AG_PLUGIN_HUB_MAIN_BEGIN', 'utf8'));
     }
     if (preloadFile && preloadFile.body) {
       out.hudPreloadPatched = preloadFile.body.includes(Buffer.from(HUD_BEGIN, 'utf8'));
+      hubPreload = preloadFile.body.includes(Buffer.from('AG_PLUGIN_HUB_PRELOAD_BEGIN', 'utf8'));
       out.zhLocalizationIntact = preloadFile.body.includes(Buffer.from('AG_ZH_BEGIN:engine', 'utf8'));
     }
+    out.hubBootstrapPatched = hubMain && hubPreload;
   } catch {}
   return out;
 }
@@ -310,8 +427,15 @@ function checkStatus(resourcesDir) {
     fs.existsSync(path.join(ASSETS_DEST_DIR, 'frames', 'eat.webp')) &&
     fs.existsSync(path.join(ASSETS_DEST_DIR, 'frames', 'xd.webp')) &&
     fs.existsSync(path.join(ASSETS_DEST_DIR, 'frames', 'grin.webp')) &&
+    fs.existsSync(path.join(ASSETS_DEST_DIR, 'frames', 'wait.webp')) &&
+    fs.existsSync(path.join(ASSETS_DEST_DIR, 'skins', 'heterochromia', 'idle.webp')) &&
+    fs.existsSync(path.join(ASSETS_DEST_DIR, 'skins', 'heterochromia', 'eat.webp')) &&
+    fs.existsSync(path.join(ASSETS_DEST_DIR, 'skins', 'heterochromia', 'xd.webp')) &&
+    fs.existsSync(path.join(ASSETS_DEST_DIR, 'skins', 'heterochromia', 'grin.webp')) &&
+    fs.existsSync(path.join(ASSETS_DEST_DIR, 'skins', 'heterochromia', 'wait.webp')) &&
     fs.existsSync(path.join(ASSETS_DEST_DIR, 'sounds', 'boing_press.wav')) &&
-    fs.existsSync(path.join(ASSETS_DEST_DIR, 'sounds', 'boing_release.wav'));
+    fs.existsSync(path.join(ASSETS_DEST_DIR, 'sounds', 'boing_release.wav')) &&
+    fs.existsSync(path.join(ASSETS_DEST_DIR, 'sounds', 'review_alert.wav'));
   const skillOk = fs.existsSync(path.join(SKILL_DEST_DIR, 'SKILL.md'));
   const asarStatus = checkAsarStatus(resourcesDir);
 
@@ -345,7 +469,11 @@ async function runDoctor(args, resourcesDir) {
         fs.existsSync(path.join(SIDECAR_DEST_DIR, 'server.cjs')) &&
         fs.existsSync(path.join(ASSETS_DEST_DIR, 'logo.png')) &&
         fs.existsSync(path.join(ASSETS_DEST_DIR, 'frames', 'idle.webp')) &&
-        fs.existsSync(path.join(ASSETS_DEST_DIR, 'sounds', 'boing_release.wav'))
+        fs.existsSync(path.join(ASSETS_DEST_DIR, 'frames', 'wait.webp')) &&
+        fs.existsSync(path.join(ASSETS_DEST_DIR, 'skins', 'heterochromia', 'idle.webp')) &&
+        fs.existsSync(path.join(ASSETS_DEST_DIR, 'skins', 'heterochromia', 'wait.webp')) &&
+        fs.existsSync(path.join(ASSETS_DEST_DIR, 'sounds', 'boing_release.wav')) &&
+        fs.existsSync(path.join(ASSETS_DEST_DIR, 'sounds', 'review_alert.wav'))
           ? 'pass'
           : 'fail',
       detail: `Plugin dir: ${PLUGIN_DEST_DIR}`
@@ -353,12 +481,17 @@ async function runDoctor(args, resourcesDir) {
     {
       id: 'neko_window_hud_patch',
       title: 'In-Window Context Observer & Input Stats Bar ASAR Bridge',
-      status: asarStatus.hudMainPatched && asarStatus.hudPreloadPatched ? 'pass' : (asarStatus.stagedReady ? 'warn' : 'fail'),
+      status:
+        (asarStatus.hudMainPatched && asarStatus.hudPreloadPatched) || (asarStatus.hubBootstrapPatched && asarStatus.hubPluginActive)
+          ? 'pass'
+          : (asarStatus.stagedReady ? 'warn' : 'fail'),
       detail: asarStatus.hudMainPatched && asarStatus.hudPreloadPatched
         ? `Patched inside app.asar (AG_ZH intact: ${asarStatus.zhLocalizationIntact})`
-        : (asarStatus.stagedReady
-            ? 'Candidate ASAR staged; run 双击安装观察窗补丁.bat while Antigravity is closed to apply.'
-            : 'ASAR bridge not installed yet.')
+        : (asarStatus.hubBootstrapPatched && asarStatus.hubPluginActive
+            ? 'Active via ag-plugin-hub runtime (app.asar hub bootstrap intact)'
+            : (asarStatus.stagedReady
+                ? 'Candidate ASAR staged; run 双击安装观察窗补丁.bat while Antigravity is closed to apply.'
+                : 'ASAR bridge not installed yet.'))
     },
     ...(diag.contracts || [])
   ];
@@ -442,6 +575,7 @@ async function main() {
         console.log('[gemini-neko-cockpit] Antigravity is running; ASAR bridge validated & staged at:');
         console.log('  ', built.stagedPath);
         console.log('  Close Antigravity and run `双击安装观察窗补丁.bat` (or `node setup.cjs --apply-staged --kill --relaunch`) to activate the Gemini catgirl widget & context observer.');
+        if (args.includes('--kill')) process.exitCode = 1;
       }
     }
   }

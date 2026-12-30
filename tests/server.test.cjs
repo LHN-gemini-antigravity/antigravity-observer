@@ -261,11 +261,13 @@ describe('context breakdown calculation', () => {
     assert.equal(res.compactCount, 1);
     assert.equal(res.activePromptsCount, 1);
     assert.equal(res.activeToolCallsCount, 5);
-    assert.equal(res.baseTokens, 5000);
+    // Planner context includes output; input-only telemetry excludes it.
+    assert.equal(res.baseTokens, 1000 + 4000 + 200);
     assert.equal(res.cachedSystemPrefixTokens, 4000);
-    assert.equal(res.currentTokens, 7000);
-    assert.equal(res.activeGrowthTokens, 2000);
-    assert.equal(res.contextRatio, 0.35);
+    assert.equal(res.currentInputTokens, 1500 + 5500);
+    assert.equal(res.currentTokens, 1500 + 5500 + 100);
+    assert.equal(res.activeGrowthTokens, 7100 - 5200);
+    assert.equal(res.contextRatio, 7100 / 20000);
     assert.deepEqual(res.compactedSkills.map((s) => s.name), ['old-skill']);
     assert.deepEqual(res.activeSkills.map((s) => s.name), ['de-slop']);
 
