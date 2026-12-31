@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -8,9 +8,194 @@
   <style>
     :root {
       color-scheme: dark;
-      --background: #101010;
+      --ui-bg-fallback: #0f1013;
+      --background: var(--ui-bg-fallback);
       --foreground: #ededed;
       --card: #1c1c1c;
+      --ui-card-fallback: #1c1c1c;
+      --ui-elevated-fallback: #181818;
+      --ui-fg-fallback: #ededed;
+      --ui-muted-fallback: #94a3b8;
+      --ui-muted-soft-fallback: #a1a1aa;
+      --ui-line-faint: rgba(226, 232, 240, 0.07);
+      --ui-line-subtle: rgba(226, 232, 240, 0.09);
+      --ui-line: rgba(226, 232, 240, 0.13);
+      --ui-line-strong: rgba(226, 232, 240, 0.18);
+      --ui-line-active: rgba(226, 232, 240, 0.24);
+      --ui-fill-hover: rgba(226, 232, 240, 0.045);
+      --ui-fill-subtle: rgba(226, 232, 240, 0.065);
+      --ui-fill-chip: rgba(226, 232, 240, 0.085);
+      --ui-fill-active: rgba(226, 232, 240, 0.12);
+      --ui-scrollbar: rgba(226, 232, 240, 0.16);
+      --ui-scrollbar-hover: rgba(226, 232, 240, 0.28);
+      --ui-backdrop: rgba(0, 0, 0, 0.65);
+      --ui-diag-drawer-bg: #141414;
+      --ui-diag-bar-bg: #161616;
+      --ui-shadow-md: 0 8px 22px rgba(0, 0, 0, 0.55);
+      --ui-shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.65);
+      --ui-ok-text: #34d399;
+      --ui-skill-text: #6ee7b7;
+      --ui-skill-bg: rgba(16, 185, 129, 0.13);
+      --ui-skill-border: rgba(16, 185, 129, 0.3);
+      --ui-warm-text: #facc15;
+      --ui-amber-text: #fbbf24;
+      --ui-amber-bg: rgba(245, 158, 11, 0.18);
+      --ui-amber-badge-bg: rgba(245, 158, 11, 0.2);
+      --ui-amber-border: rgba(245, 158, 11, 0.55);
+      --ui-amber-border-soft: rgba(245, 158, 11, 0.42);
+      --ui-amber-border-hover: rgba(245, 158, 11, 0.6);
+      --ui-heavy-text: #fb923c;
+      --ui-heavy-border: rgba(251, 146, 60, 0.42);
+      --ui-heavy-border-soft: rgba(251, 146, 60, 0.38);
+      --ui-err-text: #f87171;
+      --ui-err-bg: rgba(239, 68, 68, 0.16);
+      --ui-err-badge-bg: rgba(239, 68, 68, 0.2);
+      --ui-err-border: rgba(248, 113, 113, 0.45);
+      --ui-err-border-soft: rgba(248, 113, 113, 0.25);
+      --ui-err-border-strong: rgba(248, 113, 113, 0.5);
+      --ui-accent-text: #93c5fd;
+      --ui-accent-soft: #60a5fa;
+      --ui-accent-underline: rgba(147, 197, 253, 0.45);
+      --ui-accent-bg: rgba(59, 130, 246, 0.16);
+      --ui-accent-bg-strong: rgba(59, 130, 246, 0.2);
+      --ui-accent-border: rgba(59, 130, 246, 0.38);
+      --ui-accent-border-strong: rgba(59, 130, 246, 0.55);
+      --ui-ai-hit-text: #c084fc;
+      --ui-mark-bg: rgba(250, 204, 21, 0.24);
+      --ui-mark-text: #fef08a;
+      --ui-dot-glow-amber: 0 0 6px rgba(245, 158, 11, 0.55);
+      --ui-dot-glow-blue: 0 0 6px rgba(59, 130, 246, 0.72);
+    }
+
+    @media (prefers-color-scheme: light) {
+      :root:not([data-theme="dark"]):not(.dark):not(.vscode-dark):not(:has(> body.dark)):not(:has(> body.vscode-dark)) {
+        color-scheme: light;
+        --background: #f5f6f8;
+        --foreground: #111827;
+        --card: #ffffff;
+        --ui-bg-fallback: #f5f6f8;
+        --ui-card-fallback: #ffffff;
+        --ui-elevated-fallback: #ffffff;
+        --ui-fg-fallback: #111827;
+        --ui-muted-fallback: #52525b;
+        --ui-muted-soft-fallback: #4b5563;
+        --ui-line-faint: rgba(15, 23, 42, 0.08);
+        --ui-line-subtle: rgba(15, 23, 42, 0.11);
+        --ui-line: rgba(15, 23, 42, 0.15);
+        --ui-line-strong: rgba(15, 23, 42, 0.22);
+        --ui-line-active: rgba(15, 23, 42, 0.3);
+        --ui-fill-hover: rgba(15, 23, 42, 0.045);
+        --ui-fill-subtle: rgba(15, 23, 42, 0.06);
+        --ui-fill-chip: rgba(15, 23, 42, 0.08);
+        --ui-fill-active: rgba(15, 23, 42, 0.11);
+        --ui-scrollbar: rgba(15, 23, 42, 0.2);
+        --ui-scrollbar-hover: rgba(15, 23, 42, 0.34);
+        --ui-backdrop: rgba(15, 23, 42, 0.38);
+        --ui-diag-drawer-bg: #ffffff;
+        --ui-diag-bar-bg: #ffffff;
+        --ui-shadow-md: 0 8px 22px rgba(15, 23, 42, 0.12);
+        --ui-shadow-lg: 0 12px 32px rgba(15, 23, 42, 0.16);
+        --ui-ok-text: #047857;
+        --ui-skill-text: #047857;
+        --ui-skill-bg: rgba(4, 120, 87, 0.1);
+        --ui-skill-border: rgba(4, 120, 87, 0.28);
+        --ui-warm-text: #a16207;
+        --ui-amber-text: #b45309;
+        --ui-amber-bg: rgba(217, 119, 6, 0.12);
+        --ui-amber-badge-bg: rgba(217, 119, 6, 0.14);
+        --ui-amber-border: rgba(180, 83, 9, 0.42);
+        --ui-amber-border-soft: rgba(180, 83, 9, 0.35);
+        --ui-amber-border-hover: rgba(180, 83, 9, 0.58);
+        --ui-heavy-text: #c2410c;
+        --ui-heavy-border: rgba(194, 65, 12, 0.42);
+        --ui-heavy-border-soft: rgba(194, 65, 12, 0.36);
+        --ui-err-text: #b91c1c;
+        --ui-err-bg: rgba(185, 28, 28, 0.1);
+        --ui-err-badge-bg: rgba(185, 28, 28, 0.12);
+        --ui-err-border: rgba(185, 28, 28, 0.38);
+        --ui-err-border-soft: rgba(185, 28, 28, 0.26);
+        --ui-err-border-strong: rgba(185, 28, 28, 0.48);
+        --ui-accent-text: #1d4ed8;
+        --ui-accent-soft: #1d4ed8;
+        --ui-accent-underline: rgba(29, 78, 216, 0.42);
+        --ui-accent-bg: rgba(29, 78, 216, 0.09);
+        --ui-accent-bg-strong: rgba(29, 78, 216, 0.13);
+        --ui-accent-border: rgba(29, 78, 216, 0.32);
+        --ui-accent-border-strong: rgba(29, 78, 216, 0.5);
+        --ui-ai-hit-text: #7e22ce;
+        --ui-mark-bg: rgba(250, 204, 21, 0.36);
+        --ui-mark-text: #713f12;
+        --ui-dot-glow-amber: none;
+        --ui-dot-glow-blue: none;
+      }
+    }
+
+    :root[data-theme="light"],
+    :root.light,
+    :root.vscode-light,
+    :root[data-vscode-theme-kind="vscode-light"],
+    body.light,
+    body.vscode-light,
+    body[data-vscode-theme-kind="vscode-light"],
+    [data-theme="light"] {
+      color-scheme: light;
+      --background: #f5f6f8;
+      --foreground: #111827;
+      --card: #ffffff;
+      --ui-bg-fallback: #f5f6f8;
+      --ui-card-fallback: #ffffff;
+      --ui-elevated-fallback: #ffffff;
+      --ui-fg-fallback: #111827;
+      --ui-muted-fallback: #52525b;
+      --ui-muted-soft-fallback: #4b5563;
+      --ui-line-faint: rgba(15, 23, 42, 0.08);
+      --ui-line-subtle: rgba(15, 23, 42, 0.11);
+      --ui-line: rgba(15, 23, 42, 0.15);
+      --ui-line-strong: rgba(15, 23, 42, 0.22);
+      --ui-line-active: rgba(15, 23, 42, 0.3);
+      --ui-fill-hover: rgba(15, 23, 42, 0.045);
+      --ui-fill-subtle: rgba(15, 23, 42, 0.06);
+      --ui-fill-chip: rgba(15, 23, 42, 0.08);
+      --ui-fill-active: rgba(15, 23, 42, 0.11);
+      --ui-scrollbar: rgba(15, 23, 42, 0.2);
+      --ui-scrollbar-hover: rgba(15, 23, 42, 0.34);
+      --ui-backdrop: rgba(15, 23, 42, 0.38);
+      --ui-diag-drawer-bg: #ffffff;
+      --ui-diag-bar-bg: #ffffff;
+      --ui-shadow-md: 0 8px 22px rgba(15, 23, 42, 0.12);
+      --ui-shadow-lg: 0 12px 32px rgba(15, 23, 42, 0.16);
+      --ui-ok-text: #047857;
+      --ui-skill-text: #047857;
+      --ui-skill-bg: rgba(4, 120, 87, 0.1);
+      --ui-skill-border: rgba(4, 120, 87, 0.28);
+      --ui-warm-text: #a16207;
+      --ui-amber-text: #b45309;
+      --ui-amber-bg: rgba(217, 119, 6, 0.12);
+      --ui-amber-badge-bg: rgba(217, 119, 6, 0.14);
+      --ui-amber-border: rgba(180, 83, 9, 0.42);
+      --ui-amber-border-soft: rgba(180, 83, 9, 0.35);
+      --ui-amber-border-hover: rgba(180, 83, 9, 0.58);
+      --ui-heavy-text: #c2410c;
+      --ui-heavy-border: rgba(194, 65, 12, 0.42);
+      --ui-heavy-border-soft: rgba(194, 65, 12, 0.36);
+      --ui-err-text: #b91c1c;
+      --ui-err-bg: rgba(185, 28, 28, 0.1);
+      --ui-err-badge-bg: rgba(185, 28, 28, 0.12);
+      --ui-err-border: rgba(185, 28, 28, 0.38);
+      --ui-err-border-soft: rgba(185, 28, 28, 0.26);
+      --ui-err-border-strong: rgba(185, 28, 28, 0.48);
+      --ui-accent-text: #1d4ed8;
+      --ui-accent-soft: #1d4ed8;
+      --ui-accent-underline: rgba(29, 78, 216, 0.42);
+      --ui-accent-bg: rgba(29, 78, 216, 0.09);
+      --ui-accent-bg-strong: rgba(29, 78, 216, 0.13);
+      --ui-accent-border: rgba(29, 78, 216, 0.32);
+      --ui-accent-border-strong: rgba(29, 78, 216, 0.5);
+      --ui-ai-hit-text: #7e22ce;
+      --ui-mark-bg: rgba(250, 204, 21, 0.36);
+      --ui-mark-text: #713f12;
+      --ui-dot-glow-amber: none;
+      --ui-dot-glow-blue: none;
     }
 
     * {
@@ -20,11 +205,11 @@
     }
 
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
       font-size: 13.5px;
       line-height: 1.5;
-      background: var(--background, #0a0a0a);
-      color: var(--foreground, #ededed);
+      background: var(--background, var(--vscode-editor-background, var(--ui-bg-fallback)));
+      color: var(--foreground, var(--vscode-editor-foreground, var(--ui-fg-fallback)));
       overflow-x: hidden;
       -webkit-font-smoothing: antialiased;
     }
@@ -89,13 +274,13 @@
       font-size: 14px;
       font-weight: 600;
       letter-spacing: -0.01em;
-      color: var(--foreground, #ededed);
+      color: var(--foreground, var(--vscode-editor-foreground, var(--ui-fg-fallback)));
     }
 
     .brand-ws {
       font-size: 13px;
       font-weight: 400;
-      color: var(--muted-foreground, #888888);
+      color: var(--muted-foreground, var(--vscode-descriptionForeground, var(--ui-muted-fallback)));
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -103,7 +288,7 @@
 
     .ghost-btn {
       background: transparent;
-      color: var(--muted-foreground, #888888);
+      color: var(--muted-foreground, var(--vscode-descriptionForeground, var(--ui-muted-fallback)));
       border: 1px solid transparent;
       border-radius: 5px;
       padding: 3px 8px;
@@ -114,9 +299,9 @@
     }
 
     .ghost-btn:hover {
-      color: var(--foreground, #ededed);
-      border-color: var(--border, rgba(255, 255, 255, 0.09));
-      background: var(--secondary, rgba(255, 255, 255, 0.04));
+      color: var(--foreground, var(--vscode-editor-foreground, var(--ui-fg-fallback)));
+      border-color: var(--border, var(--vscode-panel-border, var(--ui-line-subtle)));
+      background: var(--secondary, var(--ui-fill-hover));
     }
 
     .topbar-actions {
@@ -127,14 +312,14 @@
     }
 
     .update-btn { display: inline-flex; align-items: center; gap: 5px; }
-    .update-btn.has-update { color: var(--foreground, #ededed); }
+    .update-btn.has-update { color: var(--foreground, var(--vscode-editor-foreground, var(--ui-fg-fallback))); }
     .update-btn:disabled { opacity: 0.55; cursor: default; }
     .update-dot {
       width: 6.5px;
       height: 6.5px;
       border-radius: 50%;
       background: #f59e0b;
-      box-shadow: 0 0 6px rgba(245, 158, 11, 0.55);
+      box-shadow: var(--ui-dot-glow-amber);
       flex-shrink: 0;
     }
 
@@ -143,7 +328,7 @@
       align-items: center;
       gap: 5px;
       background: transparent;
-      color: var(--muted-foreground, #888888);
+      color: var(--muted-foreground, var(--vscode-descriptionForeground, var(--ui-muted-fallback)));
       border: 1px solid transparent;
       border-radius: 5px;
       padding: 3px 6px;
@@ -154,9 +339,9 @@
     }
 
     .quota-pill:hover {
-      color: var(--foreground, #ededed);
-      border-color: var(--border, rgba(255, 255, 255, 0.09));
-      background: var(--secondary, rgba(255, 255, 255, 0.04));
+      color: var(--foreground, var(--vscode-editor-foreground, var(--ui-fg-fallback)));
+      border-color: var(--border, var(--vscode-panel-border, var(--ui-line-subtle)));
+      background: var(--secondary, var(--ui-fill-hover));
     }
 
     .quota-ring {
@@ -172,7 +357,7 @@
     }
 
     .quota-ring .quota-ring-track {
-      stroke: var(--border, rgba(255, 255, 255, 0.14));
+      stroke: var(--border, var(--vscode-panel-border, var(--ui-line-active)));
     }
 
     .modal-card.quota-modal-card {
@@ -192,13 +377,13 @@
       flex-direction: column;
       gap: 9px;
       padding: 9px 10px;
-      background: var(--background, #0a0a0a);
-      border: 1px solid var(--border, rgba(255, 255, 255, 0.08));
+      background: var(--background, var(--vscode-editor-background, var(--ui-bg-fallback)));
+      border: 1px solid var(--border, var(--vscode-panel-border, var(--ui-line-subtle)));
       border-radius: 6px;
     }
 
     .quota-group.is-active {
-      border-color: var(--border, rgba(255, 255, 255, 0.22));
+      border-color: var(--border, var(--vscode-panel-border, var(--ui-line-active)));
     }
 
     .quota-group-head {
@@ -215,14 +400,14 @@
       min-width: 0;
       font-size: 13px;
       font-weight: 600;
-      color: var(--foreground, #ededed);
+      color: var(--foreground, var(--vscode-editor-foreground, var(--ui-fg-fallback)));
     }
 
     .quota-group-badge {
       font-size: 10.5px;
       font-weight: 500;
-      color: var(--muted-foreground, #999999);
-      border: 1px solid var(--border, rgba(255, 255, 255, 0.14));
+      color: var(--muted-foreground, var(--vscode-descriptionForeground, var(--ui-muted-soft-fallback)));
+      border: 1px solid var(--border, var(--vscode-panel-border, var(--ui-line-strong)));
       border-radius: 999px;
       padding: 0 6px;
       white-space: nowrap;
@@ -251,18 +436,18 @@
 
     .quota-bucket-row {
       font-size: 12px;
-      color: var(--foreground, #ededed);
+      color: var(--foreground, var(--vscode-editor-foreground, var(--ui-fg-fallback)));
     }
 
     .quota-bucket-meta {
       font-size: 11px;
-      color: var(--muted-foreground, #777777);
+      color: var(--muted-foreground, var(--vscode-descriptionForeground, var(--ui-muted-fallback)));
     }
 
     .quota-bar {
       height: 5px;
       border-radius: 999px;
-      background: var(--secondary, rgba(255, 255, 255, 0.08));
+      background: var(--secondary, var(--ui-fill-active));
       overflow: hidden;
     }
 
@@ -273,13 +458,13 @@
 
     .quota-footnote {
       font-size: 11px;
-      color: var(--muted-foreground, #777777);
+      color: var(--muted-foreground, var(--vscode-descriptionForeground, var(--ui-muted-fallback)));
     }
 
     .quota-other-section {
       margin-top: 10px;
       padding-top: 10px;
-      border-top: 1px dashed var(--border, rgba(255, 255, 255, 0.14));
+      border-top: 1px dashed var(--border, color-mix(in srgb, currentColor 14%, transparent));
       display: flex;
       flex-direction: column;
       gap: 6px;
@@ -294,7 +479,7 @@
     .quota-other-card {
       padding: 8px 10px;
       border-radius: 6px;
-      border: 1px solid var(--border, rgba(255, 255, 255, 0.08));
+      border: 1px solid var(--border, color-mix(in srgb, currentColor 8%, transparent));
       background: rgba(148, 163, 184, 0.06);
       display: flex;
       flex-direction: column;
@@ -316,8 +501,8 @@
     }
 
     .active-card {
-      background: var(--card, #141414);
-      border: 1px solid var(--border, rgba(255, 255, 255, 0.09));
+      background: var(--card, var(--vscode-sideBar-background, var(--ui-card-fallback)));
+      border: 1px solid var(--border, var(--vscode-panel-border, var(--ui-line-subtle)));
       border-radius: 8px;
       padding: 14px;
       display: flex;
@@ -359,10 +544,10 @@
       font-size: 13.5px;
     }
 
-    .tier-fresh { color: #34d399; }
-    .tier-warm { color: #facc15; }
-    .tier-heavy { color: #fb923c; }
-    .tier-polluted { color: #f87171; }
+    .tier-fresh { color: var(--ui-ok-text); }
+    .tier-warm { color: var(--ui-warm-text); }
+    .tier-heavy { color: var(--ui-heavy-text); }
+    .tier-polluted { color: var(--ui-err-text); }
 
     .dot-fresh { background: #10b981; }
     .dot-warm { background: #eab308; }
@@ -370,13 +555,13 @@
     .dot-polluted { background: #ef4444; }
 
     .muted {
-      color: var(--muted-foreground, #888888);
+      color: var(--muted-foreground, var(--vscode-descriptionForeground, var(--ui-muted-fallback)));
       font-size: 12.5px;
       font-weight: 400;
     }
 
     .drift-warn {
-      color: #fb923c;
+      color: var(--ui-heavy-text);
       font-size: 12.5px;
       font-weight: 400;
     }
@@ -396,13 +581,13 @@
     }
 
     .meter-group[data-action="open-context-modal"]:hover {
-      background: rgba(255, 255, 255, 0.035);
+      background: var(--ui-fill-hover);
     }
 
     .meter-group[data-action="open-context-modal"]:hover .context-meter-val {
-      color: #93c5fd;
+      color: var(--ui-accent-text);
       text-decoration: underline;
-      text-decoration-color: rgba(147, 197, 253, 0.45);
+      text-decoration-color: var(--ui-accent-underline);
       text-underline-offset: 2px;
     }
 
@@ -427,16 +612,16 @@
 
     .ctx-modal-sub {
       font-size: 11.5px;
-      color: var(--muted-foreground, #888888);
+      color: var(--muted-foreground, var(--vscode-descriptionForeground, var(--ui-muted-fallback)));
     }
 
     .ctx-modal-pill {
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       font-size: 11.5px;
       font-weight: 600;
-      color: var(--foreground, #ededed);
-      background: var(--secondary, rgba(255, 255, 255, 0.07));
-      border: 1px solid var(--border, rgba(255, 255, 255, 0.13));
+      color: var(--foreground, var(--vscode-editor-foreground, var(--ui-fg-fallback)));
+      background: var(--secondary, var(--ui-fill-chip));
+      border: 1px solid var(--border, var(--vscode-panel-border, var(--ui-line)));
       border-radius: 999px;
       padding: 2px 8px;
       white-space: nowrap;
@@ -451,7 +636,7 @@
       overflow-y: auto;
       padding-right: 2px;
       scrollbar-width: thin;
-      scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+      scrollbar-color: var(--ui-scrollbar) transparent;
     }
 
     .ctx-section {
@@ -459,8 +644,8 @@
       flex-direction: column;
       gap: 6px;
       padding: 8px 10px;
-      background: var(--background, #0a0a0a);
-      border: 1px solid var(--border, rgba(255, 255, 255, 0.08));
+      background: var(--background, var(--vscode-editor-background, var(--ui-bg-fallback)));
+      border: 1px solid var(--border, var(--vscode-panel-border, var(--ui-line-subtle)));
       border-radius: 6px;
     }
 
@@ -469,14 +654,14 @@
       font-weight: 600;
       text-transform: uppercase;
       letter-spacing: 0.03em;
-      color: var(--muted-foreground, #999999);
+      color: var(--muted-foreground, var(--vscode-descriptionForeground, var(--ui-muted-soft-fallback)));
     }
 
     .ctx-split-bar {
       display: flex;
       height: 6px;
       border-radius: 999px;
-      background: var(--secondary, rgba(255, 255, 255, 0.08));
+      background: var(--secondary, var(--ui-fill-active));
       overflow: hidden;
       gap: 1px;
     }
@@ -504,7 +689,7 @@
     }
 
     .ctx-row-label {
-      color: var(--foreground, #ededed);
+      color: var(--foreground, var(--vscode-editor-foreground, var(--ui-fg-fallback)));
       font-weight: 500;
       white-space: nowrap;
       overflow: hidden;
@@ -515,14 +700,14 @@
     .ctx-row-val {
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       font-size: 11.5px;
-      color: var(--foreground, #ededed);
+      color: var(--foreground, var(--vscode-editor-foreground, var(--ui-fg-fallback)));
       white-space: nowrap;
       flex-shrink: 0;
     }
 
     .ctx-row-sub {
       font-size: 11px;
-      color: var(--muted-foreground, #777777);
+      color: var(--muted-foreground, var(--vscode-descriptionForeground, var(--ui-muted-fallback)));
       line-height: 1.35;
     }
 
@@ -537,9 +722,9 @@
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       font-size: 10.5px;
       font-weight: 500;
-      color: #93c5fd;
-      background: rgba(59, 130, 246, 0.14);
-      border: 1px solid rgba(59, 130, 246, 0.3);
+      color: var(--ui-accent-text);
+      background: var(--ui-accent-bg);
+      border: 1px solid var(--ui-accent-border);
       border-radius: 4px;
       padding: 0 5px;
       white-space: nowrap;
@@ -550,9 +735,9 @@
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       font-size: 11px;
       font-weight: 500;
-      color: #6ee7b7;
-      background: rgba(16, 185, 129, 0.13);
-      border: 1px solid rgba(16, 185, 129, 0.3);
+      color: var(--ui-skill-text);
+      background: var(--ui-skill-bg);
+      border: 1px solid var(--ui-skill-border);
       border-radius: 4px;
       padding: 1px 6px;
       white-space: nowrap;
@@ -571,9 +756,9 @@
     .ctx-compacted-pill {
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       font-size: 10.5px;
-      color: var(--muted-foreground, #888888);
-      background: var(--secondary, rgba(255, 255, 255, 0.05));
-      border: 1px solid var(--border, rgba(255, 255, 255, 0.1));
+      color: var(--muted-foreground, var(--vscode-descriptionForeground, var(--ui-muted-fallback)));
+      background: var(--secondary, var(--ui-fill-hover));
+      border: 1px solid var(--border, var(--vscode-panel-border, var(--ui-line)));
       border-radius: 4px;
       padding: 1px 6px;
     }
@@ -587,27 +772,27 @@
     .ctx-cat-bar {
       height: 4px;
       border-radius: 999px;
-      background: var(--secondary, rgba(255, 255, 255, 0.07));
+      background: var(--secondary, var(--ui-fill-chip));
       overflow: hidden;
     }
 
     .ctx-cat-bar-fill {
       height: 100%;
       border-radius: 999px;
-      background: #60a5fa;
+      background: var(--ui-accent-soft);
     }
 
     .ctx-rank {
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       font-size: 11px;
-      color: var(--muted-foreground, #777777);
+      color: var(--muted-foreground, var(--vscode-descriptionForeground, var(--ui-muted-fallback)));
       width: 18px;
       flex-shrink: 0;
     }
 
     .ctx-empty-note {
       font-size: 11.5px;
-      color: var(--muted-foreground, #777777);
+      color: var(--muted-foreground, var(--vscode-descriptionForeground, var(--ui-muted-fallback)));
     }
 
     .meter-head {
@@ -623,14 +808,14 @@
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       font-size: 13px;
       font-weight: 500;
-      color: var(--foreground, #ededed);
+      color: var(--foreground, var(--vscode-editor-foreground, var(--ui-fg-fallback)));
     }
 
     .meter-track {
       width: 100%;
       height: 6px;
-      background: var(--background, #0a0a0a);
-      border: 1px solid var(--border, rgba(255, 255, 255, 0.08));
+      background: var(--background, var(--vscode-editor-background, var(--ui-bg-fallback)));
+      border: 1px solid var(--border, var(--vscode-panel-border, var(--ui-line-subtle)));
       border-radius: 999px;
       overflow: hidden;
     }
@@ -648,7 +833,7 @@
       gap: 8px;
       font-size: 12.5px;
       font-weight: 400;
-      color: var(--muted-foreground, #888888);
+      color: var(--muted-foreground, var(--vscode-descriptionForeground, var(--ui-muted-fallback)));
       flex-wrap: wrap;
     }
 
@@ -658,32 +843,32 @@
       gap: 3px;
       padding-top: 7px;
       margin-top: 2px;
-      border-top: 1px solid var(--border, rgba(255, 255, 255, 0.06));
+      border-top: 1px solid var(--border, var(--vscode-panel-border, var(--ui-line-faint)));
     }
 
     .tokens-total-wrap { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
     .subagent-pill {
       display: inline-flex; align-items: center; gap: 4px;
-      background: var(--secondary, rgba(255, 255, 255, 0.06)); color: var(--muted-foreground, #a0a0a0);
-      border: 1px solid var(--border, rgba(255, 255, 255, 0.12)); border-radius: 999px;
+      background: var(--secondary, var(--ui-fill-subtle)); color: var(--muted-foreground, var(--vscode-descriptionForeground, var(--ui-muted-soft-fallback)));
+      border: 1px solid var(--border, var(--vscode-panel-border, var(--ui-line))); border-radius: 999px;
       padding: 1px 8px; font: 500 11.5px/1.35 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       cursor: pointer; transition: color 0.12s, background 0.12s, border-color 0.12s;
     }
     .subagent-pill:hover, .subagent-pill.active {
-      color: var(--foreground, #ededed); background: rgba(255, 255, 255, 0.1); border-color: rgba(255, 255, 255, 0.22);
+      color: var(--foreground, var(--vscode-editor-foreground, var(--ui-fg-fallback))); background: var(--ui-fill-active); border-color: var(--ui-line-active);
     }
     .subagents-list { display: flex; flex-direction: column; gap: 4px; width: 100%; margin-top: 4px; }
     .subagent-row {
       display: flex; align-items: center; justify-content: space-between; gap: 8px;
-      padding: 5px 8px; background: var(--background, #0a0a0a);
-      border: 1px solid var(--border, rgba(255, 255, 255, 0.07)); border-radius: 6px;
+      padding: 5px 8px; background: var(--background, var(--vscode-editor-background, var(--ui-bg-fallback)));
+      border: 1px solid var(--border, var(--vscode-panel-border, var(--ui-line-faint))); border-radius: 6px;
       font-size: 12px; cursor: pointer; transition: background 0.12s, border-color 0.12s;
     }
-    .subagent-row:hover { background: var(--secondary, rgba(255, 255, 255, 0.05)); border-color: rgba(255, 255, 255, 0.16); }
+    .subagent-row:hover { background: var(--secondary, var(--ui-fill-hover)); border-color: var(--ui-line-strong); }
     .subagent-left { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1; }
-    .subagent-title { color: var(--foreground, #ededed); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-    .subagent-right { display: flex; align-items: center; gap: 5px; flex-shrink: 0; font-size: 11.5px; color: var(--muted-foreground, #888888); }
-    .subagent-status-wait { color: #fbbf24; font-weight: 500; }
+    .subagent-title { color: var(--foreground, var(--vscode-editor-foreground, var(--ui-fg-fallback))); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+    .subagent-right { display: flex; align-items: center; gap: 5px; flex-shrink: 0; font-size: 11.5px; color: var(--muted-foreground, var(--vscode-descriptionForeground, var(--ui-muted-fallback))); }
+    .subagent-status-wait { color: var(--ui-amber-text); font-weight: 500; }
 
     .actions-bar {
       display: flex;
@@ -691,7 +876,7 @@
       justify-content: space-between;
       gap: 6px;
       padding-top: 9px;
-      border-top: 1px solid var(--border, rgba(255, 255, 255, 0.08));
+      border-top: 1px solid var(--border, var(--vscode-panel-border, var(--ui-line-subtle)));
       flex-wrap: wrap;
     }
 
@@ -704,9 +889,10 @@
 
     .btn-solid,
     .btn-primary {
-      background: rgba(148, 163, 184, 0.16);
-      color: var(--foreground, #1e293b);
-      border: 1px solid rgba(148, 163, 184, 0.34);
+
+      background: var(--foreground, var(--vscode-editor-foreground, var(--ui-fg-fallback)));
+      color: var(--background, var(--vscode-editor-background, var(--ui-bg-fallback)));
+      border: 1px solid transparent;
       border-radius: 6px;
       padding: 5px 11px;
       font-size: 13px;
@@ -723,9 +909,9 @@
 
     .btn-outline,
     .btn-secondary {
-      background: var(--background, #0a0a0a);
-      color: var(--foreground, #ededed);
-      border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
+      background: var(--background, var(--vscode-editor-background, var(--ui-bg-fallback)));
+      color: var(--foreground, var(--vscode-editor-foreground, var(--ui-fg-fallback)));
+      border: 1px solid var(--border, var(--vscode-panel-border, var(--ui-line)));
       border-radius: 6px;
       padding: 5px 11px;
       font-size: 13px;
@@ -736,8 +922,8 @@
 
     .btn-outline:hover,
     .btn-secondary:hover {
-      background: var(--secondary, rgba(255, 255, 255, 0.06));
-      border-color: rgba(255, 255, 255, 0.2);
+      background: var(--secondary, var(--ui-fill-subtle));
+      border-color: var(--ui-line-active);
     }
 
     .section-block {
@@ -745,7 +931,7 @@
       flex-direction: column;
       gap: 10px;
       padding-top: 14px;
-      border-top: 1px solid var(--border, rgba(255, 255, 255, 0.14));
+      border-top: 1px solid var(--border, var(--vscode-panel-border, var(--ui-line-strong)));
     }
 
     .section-header {
@@ -778,13 +964,13 @@
       width: 16px;
       height: 16px;
       font-size: 12px;
-      color: var(--muted-foreground, #9a9a9a);
+      color: var(--muted-foreground, var(--vscode-descriptionForeground, var(--ui-muted-soft-fallback)));
       transition: transform 0.15s ease, color 0.12s;
       flex-shrink: 0;
     }
 
     .section-header:hover .section-chevron {
-      color: var(--foreground, #ededed);
+      color: var(--foreground, var(--vscode-editor-foreground, var(--ui-fg-fallback)));
     }
 
     .section-block.collapsed .section-chevron {
@@ -799,7 +985,7 @@
       font-size: 14px;
       font-weight: 600;
       letter-spacing: -0.01em;
-      color: var(--foreground, #ededed);
+      color: var(--foreground, var(--vscode-editor-foreground, var(--ui-fg-fallback)));
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -808,9 +994,9 @@
     .section-badge {
       font-size: 12px;
       font-weight: 500;
-      color: var(--muted-foreground, #a0a0a0);
-      background: var(--secondary, rgba(255, 255, 255, 0.06));
-      border: 1px solid var(--border, rgba(255, 255, 255, 0.09));
+      color: var(--muted-foreground, var(--vscode-descriptionForeground, var(--ui-muted-soft-fallback)));
+      background: var(--secondary, var(--ui-fill-subtle));
+      border: 1px solid var(--border, var(--vscode-panel-border, var(--ui-line-subtle)));
       border-radius: 999px;
       padding: 1px 8px;
       flex-shrink: 0;
@@ -823,8 +1009,8 @@
     }
 
     .filter-card {
-      background: var(--card, #141414);
-      border: 1px solid var(--border, rgba(255, 255, 255, 0.09));
+      background: var(--card, var(--vscode-sideBar-background, var(--ui-card-fallback)));
+      border: 1px solid var(--border, var(--vscode-panel-border, var(--ui-line-subtle)));
       border-radius: 8px;
       padding: 11px 12px;
       display: flex;
@@ -850,9 +1036,9 @@
       flex: 1;
       min-width: 0;
       width: 100%;
-      background: var(--background, #0a0a0a);
-      color: var(--foreground, #ededed);
-      border: 1px solid var(--border, rgba(255, 255, 255, 0.1));
+      background: var(--background, var(--vscode-editor-background, var(--ui-bg-fallback)));
+      color: var(--foreground, var(--vscode-editor-foreground, var(--ui-fg-fallback)));
+      border: 1px solid var(--border, var(--vscode-panel-border, var(--ui-line)));
       border-radius: 6px;
       padding: 7px 11px;
       font-size: 13px;
@@ -865,11 +1051,11 @@
     }
 
     .search-input::placeholder {
-      color: var(--muted-foreground, #777777);
+      color: var(--muted-foreground, var(--vscode-descriptionForeground, var(--ui-muted-fallback)));
     }
 
     .search-input:focus {
-      border-color: var(--muted-foreground, #888888);
+      border-color: var(--muted-foreground, var(--vscode-descriptionForeground, var(--ui-muted-fallback)));
     }
 
     .search-clear-btn {
@@ -882,7 +1068,7 @@
       border: none;
       border-radius: 4px;
       background: transparent;
-      color: var(--muted-foreground, #888888);
+      color: var(--muted-foreground, var(--vscode-descriptionForeground, var(--ui-muted-fallback)));
       font-size: 15px;
       line-height: 1;
       padding: 0;
@@ -898,14 +1084,14 @@
     }
 
     .search-clear-btn:hover {
-      color: var(--foreground, #ededed);
-      background: var(--secondary, rgba(255, 255, 255, 0.08));
+      color: var(--foreground, var(--vscode-editor-foreground, var(--ui-fg-fallback)));
+      background: var(--secondary, var(--ui-fill-active));
     }
 
     .btn-new-chat {
-      background: var(--secondary, rgba(255, 255, 255, 0.07));
-      color: var(--foreground, #ededed);
-      border: 1px solid var(--border, rgba(255, 255, 255, 0.14));
+      background: var(--secondary, var(--ui-fill-chip));
+      color: var(--foreground, var(--vscode-editor-foreground, var(--ui-fg-fallback)));
+      border: 1px solid var(--border, var(--vscode-panel-border, var(--ui-line-strong)));
       border-radius: 6px;
       padding: 6px 10px;
       font-size: 12.5px;
@@ -918,14 +1104,14 @@
 
     .btn-new-chat:hover,
     .btn-new-chat.active {
-      background: rgba(59, 130, 246, 0.18);
-      border-color: rgba(59, 130, 246, 0.5);
-      color: #93c5fd;
+      background: var(--ui-accent-bg-strong);
+      border-color: var(--ui-accent-border-strong);
+      color: var(--ui-accent-text);
     }
 
     .new-chat-drawer {
-      background: var(--background, #0a0a0a);
-      border: 1px solid var(--border, rgba(255, 255, 255, 0.11));
+      background: var(--background, var(--vscode-editor-background, var(--ui-bg-fallback)));
+      border: 1px solid var(--border, var(--vscode-panel-border, var(--ui-line)));
       border-radius: 7px;
       padding: 9px 10px;
       display: flex;
@@ -946,9 +1132,9 @@
       min-height: 110px;
       max-height: 260px;
       resize: vertical;
-      background: var(--card, #141414);
-      color: var(--foreground, #ededed);
-      border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
+      background: var(--card, var(--vscode-sideBar-background, var(--ui-card-fallback)));
+      color: var(--foreground, var(--vscode-editor-foreground, var(--ui-fg-fallback)));
+      border: 1px solid var(--border, var(--vscode-panel-border, var(--ui-line)));
       border-radius: 6px;
       padding: 7px 9px;
       font-family: inherit;
@@ -958,7 +1144,7 @@
     }
 
     .new-chat-textarea:focus {
-      border-color: rgba(59, 130, 246, 0.55);
+      border-color: var(--ui-accent-border-strong);
     }
 
     .scope-tabs {
@@ -971,7 +1157,7 @@
       overflow-x: hidden;
       padding-right: 2px;
       scrollbar-width: thin;
-      scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+      scrollbar-color: var(--ui-scrollbar) transparent;
     }
 
     .scope-tabs::-webkit-scrollbar {
@@ -983,12 +1169,12 @@
     }
 
     .scope-tabs::-webkit-scrollbar-thumb {
-      background: rgba(255, 255, 255, 0.14);
+      background: var(--ui-scrollbar);
       border-radius: 4px;
     }
 
     .scope-tabs::-webkit-scrollbar-thumb:hover {
-      background: rgba(255, 255, 255, 0.26);
+      background: var(--ui-scrollbar-hover);
     }
 
     .scope-tab {
@@ -996,7 +1182,7 @@
       align-items: center;
       gap: 5px;
       background: transparent;
-      color: var(--muted-foreground, #888888);
+      color: var(--muted-foreground, var(--vscode-descriptionForeground, var(--ui-muted-fallback)));
       border: 1px solid transparent;
       border-radius: 6px;
       padding: 3px 9px;
@@ -1007,25 +1193,25 @@
     }
 
     .scope-tab:hover {
-      color: var(--foreground, #ededed);
+      color: var(--foreground, var(--vscode-editor-foreground, var(--ui-fg-fallback)));
     }
 
     .scope-tab.active {
-      background: var(--secondary, rgba(255, 255, 255, 0.08));
-      color: var(--foreground, #ededed);
-      border-color: var(--border, rgba(255, 255, 255, 0.14));
+      background: var(--secondary, var(--ui-fill-active));
+      color: var(--foreground, var(--vscode-editor-foreground, var(--ui-fg-fallback)));
+      border-color: var(--border, var(--vscode-panel-border, var(--ui-line-strong)));
       font-weight: 500;
     }
 
     .scope-tab-archived {
-      border: 1px dashed var(--border, rgba(255, 255, 255, 0.14));
-      color: var(--muted-foreground, #777777);
+      border: 1px dashed var(--border, var(--vscode-panel-border, var(--ui-line-strong)));
+      color: var(--muted-foreground, var(--vscode-descriptionForeground, var(--ui-muted-fallback)));
       font-size: 12px;
     }
 
     .scope-tab-archived:hover {
-      border-color: var(--muted-foreground, #999999);
-      color: var(--foreground, #ededed);
+      border-color: var(--muted-foreground, var(--vscode-descriptionForeground, var(--ui-muted-soft-fallback)));
+      color: var(--foreground, var(--vscode-editor-foreground, var(--ui-fg-fallback)));
     }
 
     .unread-dot {
@@ -1034,7 +1220,7 @@
       height: 7px;
       border-radius: 50%;
       background: #3b82f6;
-      box-shadow: 0 0 6px rgba(59, 130, 246, 0.8);
+      box-shadow: var(--ui-dot-glow-blue);
       flex-shrink: 0;
     }
 
@@ -1050,7 +1236,7 @@
       width: 3.5px;
       height: 3.5px;
       border-radius: 50%;
-      background: #60a5fa;
+      background: var(--ui-accent-soft);
       animation: chPulseDot 1.2s infinite ease-in-out;
     }
 
@@ -1077,21 +1263,16 @@
       font-size: 11px;
       font-weight: 800;
       line-height: 1;
-      color: #fbbf24;
-      background: rgba(245, 158, 11, 0.18);
-      border: 1px solid rgba(245, 158, 11, 0.55);
+      color: var(--ui-amber-text);
+      background: var(--ui-amber-bg);
+      border: 1px solid var(--ui-amber-border);
       flex-shrink: 0;
-      animation: chAmberGlow 2s infinite ease-in-out;
-    }
-
-    @keyframes chAmberGlow {
-      0%, 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.35); }
-      50% { box-shadow: 0 0 7px 1px rgba(245, 158, 11, 0.55); }
+      transition: background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
     }
 
     .conv-row {
-      background: var(--card, #141414);
-      border: 1px solid var(--border, rgba(255, 255, 255, 0.08));
+      background: var(--card, var(--vscode-sideBar-background, var(--ui-card-fallback)));
+      border: 1px solid var(--border, var(--vscode-panel-border, var(--ui-line-subtle)));
       border-radius: 8px;
       padding: 9px 12px 6px;
       display: flex;
@@ -1109,11 +1290,11 @@
     }
 
     .conv-row.is-unread {
-      border-color: rgba(59, 130, 246, 0.38);
+      border-color: var(--ui-accent-border);
     }
 
     .conv-row.is-waiting {
-      border-color: rgba(245, 158, 11, 0.42);
+      border-color: var(--ui-amber-border-soft);
     }
 
     .conv-row-header {
@@ -1123,15 +1304,15 @@
     }
 
     .conv-row:hover {
-      border-color: rgba(255, 255, 255, 0.18);
+      border-color: var(--ui-line-strong);
     }
 
     .conv-row.is-unread:hover {
-      border-color: rgba(59, 130, 246, 0.55);
+      border-color: var(--ui-accent-border-strong);
     }
 
     .conv-row.is-waiting:hover {
-      border-color: rgba(245, 158, 11, 0.6);
+      border-color: var(--ui-amber-border-hover);
     }
 
     .conv-row-top {
@@ -1153,7 +1334,7 @@
     .pin-icon {
       width: 11px;
       height: 11px;
-      color: var(--foreground, #ededed);
+      color: var(--foreground, var(--vscode-editor-foreground, var(--ui-fg-fallback)));
       opacity: 0.58;
       flex-shrink: 0;
     }
@@ -1161,7 +1342,7 @@
     .conv-title {
       font-size: 13.5px;
       font-weight: 600;
-      color: var(--foreground, #ededed);
+      color: var(--foreground, var(--vscode-editor-foreground, var(--ui-fg-fallback)));
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -1182,7 +1363,7 @@
       gap: 5px;
       font-size: 12px;
       line-height: 1.38;
-      color: var(--muted-foreground, #888888);
+      color: var(--muted-foreground, var(--vscode-descriptionForeground, var(--ui-muted-fallback)));
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -1192,21 +1373,21 @@
       font-weight: 600;
       font-size: 11px;
       letter-spacing: 0.01em;
-      color: var(--muted-foreground, #777777);
+      color: var(--muted-foreground, var(--vscode-descriptionForeground, var(--ui-muted-fallback)));
       flex-shrink: 0;
     }
 
     .conv-msg-ai.unread .conv-msg-role,
     .conv-msg-ai.thinking .conv-msg-role {
-      color: #60a5fa;
+      color: var(--ui-accent-soft);
     }
 
     .conv-msg-ai.waiting .conv-msg-role {
-      color: #fbbf24;
+      color: var(--ui-amber-text);
     }
 
     .conv-msg-ai.unread .conv-msg-text {
-      color: var(--foreground, #e5e5e5);
+      color: var(--foreground, var(--vscode-editor-foreground, var(--ui-fg-fallback)));
     }
 
     .conv-msg-text {
@@ -1232,7 +1413,7 @@
       flex-wrap: wrap;
       font-size: 12.5px;
       font-weight: 400;
-      color: var(--muted-foreground, #888888);
+      color: var(--muted-foreground, var(--vscode-descriptionForeground, var(--ui-muted-fallback)));
     }
 
     .conv-actions {
@@ -1274,14 +1455,14 @@
       bottom: calc(100% + 4px);
       min-width: 148px;
       white-space: nowrap;
-      background: var(--card, #181818);
-      border: 1px solid var(--border, rgba(255, 255, 255, 0.16));
+      background: var(--card, var(--vscode-sideBar-background, var(--ui-elevated-fallback)));
+      border: 1px solid var(--border, var(--vscode-panel-border, var(--ui-line-strong)));
       border-radius: 7px;
       padding: 4px;
       display: flex;
       flex-direction: column;
       gap: 2px;
-      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.55);
+      box-shadow: var(--ui-shadow-md);
       z-index: 200;
     }
 
@@ -1290,20 +1471,20 @@
       min-width: 168px;
       max-width: 280px;
       white-space: nowrap;
-      background: var(--card, #181818);
-      border: 1px solid var(--border, rgba(255, 255, 255, 0.16));
+      background: var(--card, var(--vscode-sideBar-background, var(--ui-elevated-fallback)));
+      border: 1px solid var(--border, var(--vscode-panel-border, var(--ui-line-strong)));
       border-radius: 7px;
       padding: 4px;
       display: flex;
       flex-direction: column;
       gap: 2px;
-      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.65);
+      box-shadow: var(--ui-shadow-lg);
       z-index: 9400;
     }
 
     .ctx-menu-sep {
       height: 1px;
-      background: var(--border, rgba(255, 255, 255, 0.12));
+      background: var(--border, var(--vscode-panel-border, var(--ui-line)));
       margin: 3px 2px;
     }
 
@@ -1314,7 +1495,7 @@
       padding: 5px 9px;
       text-align: left;
       font-size: 12.5px;
-      color: var(--foreground, #ededed);
+      color: var(--foreground, var(--vscode-editor-foreground, var(--ui-fg-fallback)));
       cursor: pointer;
       white-space: nowrap;
       overflow: hidden;
@@ -1323,20 +1504,20 @@
     }
 
     .card-menu-item:hover {
-      background: var(--secondary, rgba(255, 255, 255, 0.08));
+      background: var(--secondary, var(--ui-fill-active));
     }
 
     .card-menu-item.danger {
-      color: #f87171;
+      color: var(--ui-err-text);
     }
 
     .card-menu-item.danger:hover {
-      background: rgba(239, 68, 68, 0.15);
+      background: var(--ui-err-bg);
     }
 
     .drawer {
       padding-top: 9px;
-      border-top: 1px solid var(--border, rgba(255, 255, 255, 0.08));
+      border-top: 1px solid var(--border, var(--vscode-panel-border, var(--ui-line-subtle)));
       display: flex;
       flex-direction: column;
       gap: 8px;
@@ -1347,9 +1528,9 @@
       min-height: 120px;
       max-height: 420px;
       resize: vertical;
-      background: var(--background, #0a0a0a);
-      color: var(--foreground, #ededed);
-      border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
+      background: var(--background, var(--vscode-editor-background, var(--ui-bg-fallback)));
+      color: var(--foreground, var(--vscode-editor-foreground, var(--ui-fg-fallback)));
+      border: 1px solid var(--border, var(--vscode-panel-border, var(--ui-line)));
       border-radius: 6px;
       padding: 9px 11px;
       font-family: inherit;
@@ -1365,7 +1546,7 @@
     }
 
     .handoff-input:focus {
-      border-color: var(--muted-foreground, #888888);
+      border-color: var(--muted-foreground, var(--vscode-descriptionForeground, var(--ui-muted-fallback)));
     }
 
     .handoff-input:disabled,
@@ -1393,14 +1574,14 @@
     .handoff-model-label {
       font-size: 12px;
       font-weight: 500;
-      color: var(--muted-foreground, #888888);
+      color: var(--muted-foreground, var(--vscode-descriptionForeground, var(--ui-muted-fallback)));
       white-space: nowrap;
     }
 
     .handoff-select {
-      background: var(--background, #0a0a0a);
-      color: var(--foreground, #ededed);
-      border: 1px solid var(--border, rgba(255, 255, 255, 0.14));
+      background: var(--background, var(--vscode-editor-background, var(--ui-bg-fallback)));
+      color: var(--foreground, var(--vscode-editor-foreground, var(--ui-fg-fallback)));
+      border: 1px solid var(--border, var(--vscode-panel-border, var(--ui-line-strong)));
       border-radius: 5px;
       padding: 4px 8px;
       font-family: inherit;
@@ -1414,18 +1595,18 @@
 
     .handoff-select:hover,
     .handoff-select:focus {
-      border-color: var(--muted-foreground, #888888);
+      border-color: var(--muted-foreground, var(--vscode-descriptionForeground, var(--ui-muted-fallback)));
     }
 
     .handoff-select option {
-      background: var(--card, #141414);
-      color: var(--foreground, #ededed);
+      background: var(--card, var(--vscode-sideBar-background, var(--ui-card-fallback)));
+      color: var(--foreground, var(--vscode-editor-foreground, var(--ui-fg-fallback)));
     }
 
     .drawer-subtitle {
       font-size: 12.5px;
       font-weight: 500;
-      color: var(--muted-foreground, #888888);
+      color: var(--muted-foreground, var(--vscode-descriptionForeground, var(--ui-muted-fallback)));
     }
 
     .commits-list, .prompts-scroll {
@@ -1466,7 +1647,7 @@
       padding: 3px;
       border-radius: 8px;
       background: rgba(128, 128, 128, 0.08);
-      border: 1px solid var(--border, rgba(255, 255, 255, 0.08));
+      border: 1px solid var(--border, color-mix(in srgb, currentColor 8%, transparent));
     }
     .neko-main-tab {
       flex: 1;
@@ -1481,7 +1662,7 @@
       transition: background 0.14s, color 0.14s;
     }
     .neko-main-tab.is-active {
-      background: var(--card, rgba(255, 255, 255, 0.12));
+      background: var(--card, color-mix(in srgb, currentColor 12%, transparent));
       color: var(--foreground, #ededed);
       box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
     }
@@ -1490,7 +1671,7 @@
       margin-top: 10px;
       padding: 10px 12px;
       border-radius: 8px;
-      border: 1px solid var(--border, rgba(255, 255, 255, 0.1));
+      border: 1px solid var(--border, color-mix(in srgb, currentColor 10%, transparent));
       background: rgba(128, 128, 128, 0.04);
     }
     .active-card .card-details-slot[data-rev]:not([data-rev="0"]) .drawer {
@@ -1504,20 +1685,20 @@
       align-items: baseline;
       gap: 6px;
       font-size: 12.5px;
-      background: var(--background, #0a0a0a);
-      border: 1px solid var(--border, rgba(255, 255, 255, 0.06));
+      background: var(--background, var(--vscode-editor-background, var(--ui-bg-fallback)));
+      border: 1px solid var(--border, var(--vscode-panel-border, var(--ui-line-faint)));
       border-radius: 5px;
       padding: 5px 8px;
     }
 
     .commit-sha {
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      color: #facc15;
+      color: var(--ui-warm-text);
       flex-shrink: 0;
     }
 
     .commit-subj {
-      color: var(--foreground, #ededed);
+      color: var(--foreground, var(--vscode-editor-foreground, var(--ui-fg-fallback)));
       flex: 1;
       white-space: nowrap;
       overflow: hidden;
@@ -1525,8 +1706,8 @@
     }
 
     .prompt-item {
-      background: var(--background, #0a0a0a);
-      border: 1px solid var(--border, rgba(255, 255, 255, 0.06));
+      background: var(--background, var(--vscode-editor-background, var(--ui-bg-fallback)));
+      border: 1px solid var(--border, var(--vscode-panel-border, var(--ui-line-faint)));
       border-radius: 6px;
       padding: 7px 9px;
       display: flex;
@@ -1540,12 +1721,12 @@
       align-items: center;
       font-size: 12.5px;
       font-weight: 400;
-      color: var(--muted-foreground, #888888);
+      color: var(--muted-foreground, var(--vscode-descriptionForeground, var(--ui-muted-fallback)));
     }
 
     .prompt-item-text {
       font-size: 13px;
-      color: var(--foreground, #ededed);
+      color: var(--foreground, var(--vscode-editor-foreground, var(--ui-fg-fallback)));
       white-space: pre-wrap;
       word-break: break-word;
       display: -webkit-box;
@@ -1565,24 +1746,24 @@
       align-self: flex-start;
       background: none;
       border: none;
-      color: var(--muted-foreground, #888888);
+      color: var(--muted-foreground, var(--vscode-descriptionForeground, var(--ui-muted-fallback)));
       font-size: 12.5px;
       font-weight: 500;
       cursor: pointer;
     }
 
     .expand-link:hover {
-      color: var(--foreground, #ededed);
+      color: var(--foreground, var(--vscode-editor-foreground, var(--ui-fg-fallback)));
     }
 
     .search-hits {
-      background: var(--background, #0a0a0a);
-      border: 1px solid var(--border, rgba(255, 255, 255, 0.08));
+      background: var(--background, var(--vscode-editor-background, var(--ui-bg-fallback)));
+      border: 1px solid var(--border, var(--vscode-panel-border, var(--ui-line-subtle)));
       border-radius: 5px;
       padding: 6px 8px;
       font-size: 12.5px;
       font-weight: 400;
-      color: var(--muted-foreground, #888888);
+      color: var(--muted-foreground, var(--vscode-descriptionForeground, var(--ui-muted-fallback)));
       display: flex;
       flex-direction: column;
       gap: 4px;
@@ -1591,16 +1772,16 @@
     }
 
     .search-hits strong {
-      color: var(--foreground, #ededed);
+      color: var(--foreground, var(--vscode-editor-foreground, var(--ui-fg-fallback)));
     }
 
     .search-hits strong.hit-badge-ai {
-      color: #c084fc;
+      color: var(--ui-ai-hit-text);
     }
 
     .search-mark {
-      background: rgba(250, 204, 21, 0.24);
-      color: #fef08a;
+      background: var(--ui-mark-bg);
+      color: var(--ui-mark-text);
       border-radius: 3px;
       padding: 0 2px;
       font-weight: 600;
@@ -1611,23 +1792,23 @@
       text-align: center;
       font-size: 12.5px;
       font-weight: 400;
-      color: var(--muted-foreground, #888888);
-      background: var(--card, #141414);
-      border: 1px solid var(--border, rgba(255, 255, 255, 0.06));
+      color: var(--muted-foreground, var(--vscode-descriptionForeground, var(--ui-muted-fallback)));
+      background: var(--card, var(--vscode-sideBar-background, var(--ui-card-fallback)));
+      border: 1px solid var(--border, var(--vscode-panel-border, var(--ui-line-faint)));
       border-radius: 8px;
     }
 
     .empty-box.no-results {
-      color: #f87171;
-      border-color: rgba(248, 113, 113, 0.25);
+      color: var(--ui-err-text);
+      border-color: var(--ui-err-border-soft);
     }
 
     .toast {
       position: fixed;
       bottom: 12px;
       right: 12px;
-      background: var(--foreground, #ededed);
-      color: var(--background, #0a0a0a);
+      background: var(--foreground, var(--vscode-editor-foreground, var(--ui-fg-fallback)));
+      color: var(--background, var(--vscode-editor-background, var(--ui-bg-fallback)));
       font-weight: 500;
       font-size: 13px;
       padding: 6px 11px;
@@ -1647,8 +1828,7 @@
     .modal-backdrop {
       position: fixed;
       inset: 0;
-      background: rgba(0, 0, 0, 0.65);
-      backdrop-filter: blur(2px);
+      background: var(--ui-backdrop);
       display: none;
       align-items: center;
       justify-content: center;
@@ -1663,26 +1843,26 @@
     .modal-card {
       width: 100%;
       max-width: 340px;
-      background: var(--card, #141414);
-      border: 1px solid var(--border, rgba(255, 255, 255, 0.14));
+      background: var(--card, var(--vscode-sideBar-background, var(--ui-card-fallback)));
+      border: 1px solid var(--border, var(--vscode-panel-border, var(--ui-line-strong)));
       border-radius: 10px;
       padding: 14px;
       display: flex;
       flex-direction: column;
       gap: 10px;
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+      box-shadow: var(--ui-shadow-lg);
     }
 
     .modal-title {
       font-size: 14px;
       font-weight: 600;
-      color: var(--foreground, #ededed);
+      color: var(--foreground, var(--vscode-editor-foreground, var(--ui-fg-fallback)));
     }
 
     .modal-body {
       font-size: 12.5px;
       line-height: 1.45;
-      color: var(--muted-foreground, #999999);
+      color: var(--muted-foreground, var(--vscode-descriptionForeground, var(--ui-muted-soft-fallback)));
     }
 
     .modal-list {
@@ -1699,8 +1879,8 @@
       justify-content: space-between;
       gap: 8px;
       padding: 7px 9px;
-      background: var(--background, #0a0a0a);
-      border: 1px solid var(--border, rgba(255, 255, 255, 0.08));
+      background: var(--background, var(--vscode-editor-background, var(--ui-bg-fallback)));
+      border: 1px solid var(--border, var(--vscode-panel-border, var(--ui-line-subtle)));
       border-radius: 6px;
     }
 
@@ -1714,7 +1894,7 @@
     .modal-row-name {
       font-size: 13px;
       font-weight: 500;
-      color: var(--foreground, #ededed);
+      color: var(--foreground, var(--vscode-editor-foreground, var(--ui-fg-fallback)));
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -1722,7 +1902,7 @@
 
     .modal-row-sub {
       font-size: 11.5px;
-      color: var(--muted-foreground, #777777);
+      color: var(--muted-foreground, var(--vscode-descriptionForeground, var(--ui-muted-fallback)));
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -1732,9 +1912,9 @@
       width: 100%;
       box-sizing: border-box;
       margin-top: 8px;
-      background: var(--background, #0a0a0a);
-      color: var(--foreground, #ededed);
-      border: 1px solid var(--border, rgba(255, 255, 255, 0.14));
+      background: var(--background, var(--vscode-editor-background, var(--ui-bg-fallback)));
+      color: var(--foreground, var(--vscode-editor-foreground, var(--ui-fg-fallback)));
+      border: 1px solid var(--border, var(--vscode-panel-border, var(--ui-line-strong)));
       border-radius: 6px;
       padding: 7px 10px;
       font-family: inherit;
@@ -1744,7 +1924,7 @@
     }
 
     .modal-input:focus {
-      border-color: var(--muted-foreground, #888888);
+      border-color: var(--muted-foreground, var(--vscode-descriptionForeground, var(--ui-muted-fallback)));
     }
 
     .modal-actions {
@@ -1788,9 +1968,8 @@
 
     .diag-drawer {
       pointer-events: auto;
-      background: rgba(20, 20, 20, 0.97);
-      backdrop-filter: blur(12px);
-      border: 1px solid rgba(251, 146, 60, 0.38);
+      background: var(--ui-diag-drawer-bg);
+      border: 1px solid var(--ui-heavy-border-soft);
       border-radius: 9px;
       padding: 11px 12px;
       max-height: 52vh;
@@ -1798,11 +1977,11 @@
       display: flex;
       flex-direction: column;
       gap: 8px;
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+      box-shadow: var(--ui-shadow-lg);
     }
 
     .diag-drawer.is-fail {
-      border-color: rgba(248, 113, 113, 0.45);
+      border-color: var(--ui-err-border);
     }
 
     .diag-drawer-head {
@@ -1812,12 +1991,12 @@
       gap: 8px;
       font-size: 12.5px;
       font-weight: 600;
-      color: var(--foreground, #ededed);
+      color: var(--foreground, var(--vscode-editor-foreground, var(--ui-fg-fallback)));
     }
 
     .diag-issue-card {
-      background: var(--background, #0a0a0a);
-      border: 1px solid var(--border, rgba(255, 255, 255, 0.09));
+      background: var(--background, var(--vscode-editor-background, var(--ui-bg-fallback)));
+      border: 1px solid var(--border, var(--vscode-panel-border, var(--ui-line-subtle)));
       border-radius: 6px;
       padding: 8px 9px;
       display: flex;
@@ -1847,37 +2026,36 @@
     }
 
     .diag-badge.fail {
-      background: rgba(239, 68, 68, 0.2);
-      color: #f87171;
+      background: var(--ui-err-badge-bg);
+      color: var(--ui-err-text);
     }
 
     .diag-badge.warn {
-      background: rgba(245, 158, 11, 0.2);
-      color: #fbbf24;
+      background: var(--ui-amber-badge-bg);
+      color: var(--ui-amber-text);
     }
 
     .diag-symbol {
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       font-size: 11px;
-      color: var(--muted-foreground, #888888);
+      color: var(--muted-foreground, var(--vscode-descriptionForeground, var(--ui-muted-fallback)));
     }
 
     .diag-bar {
       pointer-events: auto;
-      background: rgba(22, 22, 22, 0.96);
-      backdrop-filter: blur(10px);
-      border: 1px solid rgba(251, 146, 60, 0.42);
+      background: var(--ui-diag-bar-bg);
+      border: 1px solid var(--ui-heavy-border);
       border-radius: 8px;
       padding: 7px 10px;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+      box-shadow: var(--ui-shadow-md);
     }
 
     .diag-bar.is-fail {
-      border-color: rgba(248, 113, 113, 0.5);
+      border-color: var(--ui-err-border-strong);
     }
 
     .diag-bar-left {
@@ -1892,14 +2070,14 @@
     .diag-bar-title {
       font-size: 12.5px;
       font-weight: 600;
-      color: #fbbf24;
+      color: var(--ui-amber-text);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
 
     .diag-bar.is-fail .diag-bar-title {
-      color: #f87171;
+      color: var(--ui-err-text);
     }
 
     .diag-bar-actions {
@@ -1907,6 +2085,15 @@
       align-items: center;
       gap: 4px;
       flex-shrink: 0;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+      }
     }
   </style>
 </head>
@@ -1960,8 +2147,8 @@
                 class="search-clear-btn"
                 id="search-clear-btn"
                 data-action="clear-search"
-                title="Clear filter"
-                aria-label="Clear filter"
+                title="清除筛选"
+                aria-label="清除筛选"
               >×</button>
             </div>
             <button class="btn-new-chat" id="btn-toggle-new-chat" data-action="toggle-new-chat" title="开启新对话">+ 新对话</button>
@@ -1988,6 +2175,46 @@
         ''
       ).trim().toLowerCase();
 
+      function parseColorLuminance(raw) {
+        if (typeof raw !== 'string') return null;
+        const s = raw.trim().toLowerCase();
+        let r, g, b;
+        const hexMatch = /^#([0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/.exec(s);
+        if (hexMatch) {
+          const h = hexMatch[1];
+          if (h.length <= 4) {
+            r = parseInt(h[0] + h[0], 16);
+            g = parseInt(h[1] + h[1], 16);
+            b = parseInt(h[2] + h[2], 16);
+          } else {
+            r = parseInt(h.slice(0, 2), 16);
+            g = parseInt(h.slice(2, 4), 16);
+            b = parseInt(h.slice(4, 6), 16);
+          }
+        } else {
+          const rgbMatch = /^rgba?\(\s*(\d+(?:\.\d+)?)\s*[,\s]\s*(\d+(?:\.\d+)?)\s*[,\s]\s*(\d+(?:\.\d+)?)/.exec(s);
+          if (!rgbMatch) return null;
+          r = Number(rgbMatch[1]);
+          g = Number(rgbMatch[2]);
+          b = Number(rgbMatch[3]);
+        }
+        const toLin = (c) => {
+          const v = Math.min(255, Math.max(0, c)) / 255;
+          return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+        };
+        return 0.2126 * toLin(r) + 0.7152 * toLin(g) + 0.0722 * toLin(b);
+      }
+
+      function syncThemeModeFromVars(vars) {
+        const root = document.documentElement;
+        const pick = (k) => (vars && vars[k]) || root.style.getPropertyValue(k) || '';
+        const bg = pick('--background') || pick('--vscode-editor-background') || pick('--card');
+        const lum = parseColorLuminance(bg);
+        if (lum !== null) {
+          root.setAttribute('data-theme', lum > 0.45 ? 'light' : 'dark');
+        }
+      }
+
       try {
         const cachedTheme = sessionStorage.getItem('__agy_cockpit_theme_vars__');
         if (cachedTheme) {
@@ -1995,13 +2222,16 @@
           for (const [k, v] of Object.entries(parsedVars)) {
             document.documentElement.style.setProperty(k, v);
           }
+          syncThemeModeFromVars(parsedVars);
         }
       } catch {}
       window.addEventListener('message', (ev) => {
         if (ev.data && ev.data.type === 'theme-change' && ev.data.payload && ev.data.payload.cssVariables) {
+          const nextVars = ev.data.payload.cssVariables;
           try {
-            sessionStorage.setItem('__agy_cockpit_theme_vars__', JSON.stringify(ev.data.payload.cssVariables));
+            sessionStorage.setItem('__agy_cockpit_theme_vars__', JSON.stringify(nextVars));
           } catch {}
+          syncThemeModeFromVars(nextVars);
         }
       });
 
@@ -2111,8 +2341,7 @@
       }
 
       function escapeHtml(str) {
-        if (!str) return '';
-        return String(str)
+        return String(str ?? '')
           .replace(/&/g, '&amp;')
           .replace(/</g, '&lt;')
           .replace(/>/g, '&gt;')
@@ -2168,14 +2397,14 @@
         const ms = typeof isoOrMs === 'number' ? isoOrMs : Date.parse(isoOrMs);
         if (!Number.isFinite(ms) || ms <= 0) return '';
         const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
-        if (diffSec < 45) return 'just now';
+        if (diffSec < 45) return '刚刚';
         const mins = Math.floor(diffSec / 60);
-        if (mins < 60) return mins + 'm ago';
+        if (mins < 60) return mins + ' 分钟前';
         const hours = Math.floor(mins / 60);
-        if (hours < 24) return hours + 'h ago';
+        if (hours < 24) return hours + ' 小时前';
         const days = Math.floor(hours / 24);
-        if (days < 30) return days + 'd ago';
-        return Math.floor(days / 30) + 'mo ago';
+        if (days < 30) return days + ' 天前';
+        return Math.floor(days / 30) + ' 个月前';
       }
 
       function formatTokens(tok) {
@@ -2254,10 +2483,10 @@
       }
 
       const TIER_UI = {
-        fresh: { id: 'fresh', label: 'Fresh', text: 'tier-fresh', dot: 'dot-fresh', color: '#10b981' },
-        warm: { id: 'warm', label: 'Warm', text: 'tier-warm', dot: 'dot-warm', color: '#eab308' },
-        heavy: { id: 'heavy', label: 'Heavy', text: 'tier-heavy', dot: 'dot-heavy', color: '#f97316' },
-        polluted: { id: 'polluted', label: 'Polluted', text: 'tier-polluted', dot: 'dot-polluted', color: '#ef4444' }
+        fresh: { id: 'fresh', label: '新鲜', text: 'tier-fresh', dot: 'dot-fresh', color: '#10b981', textVar: 'var(--ui-ok-text)' },
+        warm: { id: 'warm', label: '微热', text: 'tier-warm', dot: 'dot-warm', color: '#eab308', textVar: 'var(--ui-warm-text)' },
+        heavy: { id: 'heavy', label: '较重', text: 'tier-heavy', dot: 'dot-heavy', color: '#f97316', textVar: 'var(--ui-heavy-text)' },
+        polluted: { id: 'polluted', label: '已污染', text: 'tier-polluted', dot: 'dot-polluted', color: '#ef4444', textVar: 'var(--ui-err-text)' }
       };
 
       function getCardTier(card) {
@@ -2278,6 +2507,14 @@
         if (pct >= 75) return TIER_UI.heavy.color;
         if (pct >= 50) return TIER_UI.warm.color;
         return TIER_UI.fresh.color;
+      }
+
+      function getQuotaTextColor(usedPct) {
+        const pct = Number(usedPct) || 0;
+        if (pct >= 90) return TIER_UI.polluted.textVar;
+        if (pct >= 75) return TIER_UI.heavy.textVar;
+        if (pct >= 50) return TIER_UI.warm.textVar;
+        return TIER_UI.fresh.textVar;
       }
 
       function formatQuotaPct(pct) {
@@ -2336,12 +2573,12 @@
         }
         const bucketSummary = active.group.buckets
           .filter((b) => !b.disabled && b.usedPct !== null)
-          .map((b) => b.windowLabel + ' ' + formatQuotaPct(b.usedPct) + ' used')
+          .map((b) => b.windowLabel + ' 已用 ' + formatQuotaPct(b.usedPct))
           .join(', ');
-        const title = (active.matched ? '' : 'Highest usage · ') + active.group.label + ': ' + bucketSummary + ' · click for all models';
+        const title = (active.matched ? '' : '最高占用 · ') + active.group.label + '：' + bucketSummary + ' · 点击查看全部模型';
         if (quotaPillEl.title !== title) {
           quotaPillEl.title = title;
-          quotaPillEl.setAttribute('aria-label', 'Model usage limits: ' + title);
+          quotaPillEl.setAttribute('aria-label', '模型额度占用：' + title);
         }
         if (quotaPillEl.style.display === 'none') {
           quotaPillEl.style.display = '';
@@ -2351,17 +2588,17 @@
       function formatQuotaReset(resetMs) {
         if (!resetMs) return '';
         const diffMs = resetMs - Date.now();
-        if (diffMs <= 0) return 'resetting now';
+        if (diffMs <= 0) return '即将重置';
         const totalMin = Math.ceil(diffMs / 60000);
         const days = Math.floor(totalMin / 1440);
         const hours = Math.floor((totalMin % 1440) / 60);
         const mins = totalMin % 60;
         if (days > 0) {
           const when = new Date(resetMs).toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' });
-          return 'resets in ' + days + 'd ' + hours + 'h (' + when + ')';
+          return days + ' 天 ' + hours + ' 小时后重置 (' + when + ')';
         }
-        if (hours > 0) return 'resets in ' + hours + 'h ' + mins + 'm';
-        return 'resets in ' + mins + 'm';
+        if (hours > 0) return hours + ' 小时 ' + mins + ' 分钟后重置';
+        return mins + ' 分钟后重置';
       }
 
       function renderQuotaBucket(bucket) {
@@ -2370,11 +2607,11 @@
         const resetText = formatQuotaReset(bucket.resetMs);
         if (bucket.disabled) {
           return '<div class="quota-bucket"' + titleAttr + '>' +
-            '<div class="quota-bucket-row"><span>' + escapeHtml(bucket.windowLabel) + '</span><span class="muted">Disabled</span></div>' +
+            '<div class="quota-bucket-row"><span>' + escapeHtml(bucket.windowLabel) + '</span><span class="muted">已禁用</span></div>' +
           '</div>';
         }
         if (bucket.usedPct === null) {
-          const amountText = bucket.remainingAmount !== null ? bucket.remainingAmount + ' left' : 'Unknown';
+          const amountText = bucket.remainingAmount !== null ? '剩余 ' + bucket.remainingAmount : '未知';
           return '<div class="quota-bucket"' + titleAttr + '>' +
             '<div class="quota-bucket-row"><span>' + escapeHtml(bucket.windowLabel) + '</span><span>' + escapeHtml(amountText) + '</span></div>' +
             (resetText ? '<div class="quota-bucket-meta"><span></span><span>' + escapeHtml(resetText) + '</span></div>' : '') +
@@ -2385,11 +2622,11 @@
         return '<div class="quota-bucket"' + titleAttr + '>' +
           '<div class="quota-bucket-row">' +
             '<span>' + escapeHtml(bucket.windowLabel) + '</span>' +
-            '<span style="color:' + color + ';">' + formatQuotaPct(bucket.usedPct) + ' used</span>' +
+            '<span style="color:' + getQuotaTextColor(bucket.usedPct) + ';">' + formatQuotaPct(bucket.usedPct) + ' 已用</span>' +
           '</div>' +
           '<div class="quota-bar"><div class="quota-bar-fill" style="width:' + width.toFixed(1) + '%;background:' + color + ';"></div></div>' +
           '<div class="quota-bucket-meta">' +
-            '<span>' + formatQuotaPct(bucket.remainingPct) + ' remaining</span>' +
+            '<span>' + formatQuotaPct(bucket.remainingPct) + ' 剩余</span>' +
             '<span>' + escapeHtml(resetText) + '</span>' +
           '</div>' +
         '</div>';
@@ -2420,18 +2657,18 @@
         });
         let groupsHtml = '';
         if (!quota) {
-          groupsHtml = '<div class="muted">No quota data reported by Antigravity.</div>';
+          groupsHtml = '<div class="muted">Antigravity 暂未上报额度数据。</div>';
         } else {
           for (const g of quota.groups) {
             const isActive = Boolean(state.quotaActiveKey) && g.key === state.quotaActiveKey;
             const pctHtml = g.maxUsedPct === null
               ? ''
-              : '<span class="quota-group-pct" style="color:' + getQuotaColor(g.maxUsedPct) + ';" title="Bottleneck: highest usage across windows">' + formatQuotaPct(g.maxUsedPct) + '</span>';
+              : '<span class="quota-group-pct" style="color:' + getQuotaTextColor(g.maxUsedPct) + ';" title="瓶颈：各时间窗口中的最高使用率">' + formatQuotaPct(g.maxUsedPct) + '</span>';
             groupsHtml +=
               '<div class="quota-group' + (isActive ? ' is-active' : '') + '"' + (g.description ? ' title="' + escapeHtml(g.description) + '"' : '') + '>' +
                 '<div class="quota-group-head">' +
                   '<span class="quota-group-name">' + escapeHtml(g.label) +
-                    (isActive ? '<span class="quota-group-badge">Active chat</span>' : '') +
+                    (isActive ? '<span class="quota-group-badge">当前对话</span>' : '') +
                   '</span>' +
                   pctHtml +
                 '</div>' +
@@ -2475,17 +2712,17 @@
         }
         const notes = [];
         if (quota && quota.source === 'model_config') {
-          notes.push('Per-model quota from the model catalog (window length not reported).');
+          notes.push('按模型目录上报的额度（未提供窗口时长）。');
         }
         if (quota && quota.fetchedAtMs) {
-          notes.push('Updated ' + formatRelativeTime(quota.fetchedAtMs));
+          notes.push('更新于 ' + formatRelativeTime(quota.fetchedAtMs));
         }
         return '<div class="modal-card quota-modal-card" role="dialog" aria-modal="true">' +
             '<div class="modal-title">模型额度与重置倒计时</div>' +
             '<div class="quota-groups">' + groupsHtml + otherHtml + '</div>' +
             (notes.length > 0 ? '<div class="quota-footnote">' + escapeHtml(notes.join(' · ')) + '</div>' : '') +
             '<div class="modal-actions">' +
-              '<button class="btn-secondary" data-action="close-modal">Close</button>' +
+              '<button class="btn-secondary" data-action="close-modal">关闭</button>' +
             '</div>' +
           '</div>';
       }
@@ -2553,6 +2790,14 @@
         );
       }
 
+      function localizeBreakdownGroupName(name) {
+        const raw = String(name || '');
+        if (raw === 'System Prompt') return '系统提示词';
+        if (raw === 'Chat Messages') return '对话消息';
+        if (raw === 'Tools') return '工具定义';
+        return raw;
+      }
+
       function renderContextBreakdownModalHtml(convId) {
         const card = state.conversations.find((c) => c.id === convId) || null;
         const data = state.contextModalData && state.contextModalData.id === convId
@@ -2561,8 +2806,8 @@
 
         if (!data) {
           const bodyMsg = state.contextModalError
-            ? '<div class="ctx-empty-note" style="color:#f87171;">' + escapeHtml(state.contextModalError) + '</div>'
-            : '<div class="ctx-empty-note">Analyzing active context window...</div>';
+            ? '<div class="ctx-empty-note" style="color:var(--ui-err-text);">' + escapeHtml(state.contextModalError) + '</div>'
+            : '<div class="ctx-empty-note">正在分析当前上下文窗口...</div>';
           return (
             '<div class="modal-card ctx-modal-card" role="dialog" aria-modal="true">' +
               '<div class="ctx-modal-head">' +
@@ -2572,7 +2817,7 @@
               '</div>' +
               '<div class="ctx-section">' + bodyMsg + '</div>' +
               '<div class="modal-actions">' +
-                '<button class="btn-secondary" data-action="close-modal">Close</button>' +
+                '<button class="btn-secondary" data-action="close-modal">关闭</button>' +
               '</div>' +
             '</div>'
           );
@@ -2592,8 +2837,8 @@
         const compactCount = Number(data.compactCount) || 0;
         const activePrompts = Number(data.activePromptsCount) || 0;
         const subText = compactCount > 0
-          ? 'Active window after Compact #' + compactCount + ' · ' + activePrompts + ' prompt' + (activePrompts === 1 ? '' : 's')
-          : 'Active window (no compactions) · ' + activePrompts + ' prompt' + (activePrompts === 1 ? '' : 's');
+          ? '第 ' + compactCount + ' 次压缩后的活跃窗口 · ' + activePrompts + ' 轮提问'
+          : '活跃窗口（未压缩）· ' + activePrompts + ' 轮提问';
 
         const baseTok = Number(data.baseTokens) || 0;
         const growthTok = Number(data.activeGrowthTokens) || 0;
@@ -2603,38 +2848,38 @@
         const growthPct = curTok > 0 ? Math.max(0, 100 - basePct) : 0;
 
         const baseLabel = compactCount > 0
-          ? 'Base + Compaction Summary'
-          : 'System & Rules / Initial Base';
+          ? '基础前缀 + 压缩摘要'
+          : '系统与规则 / 初始前缀';
 
         let baseSubNote = '';
         if (cachedSysTok > 0) {
           if (compactCount > 0 && baseTok > cachedSysTok) {
             baseSubNote =
-              'Cached system prefix: ' + formatTokens(cachedSysTok) + ' tok · Summary & init: ~' +
+              '已缓存系统前缀：' + formatTokens(cachedSysTok) + ' tok · 摘要与初始化：~' +
               formatTokens(Math.max(0, baseTok - cachedSysTok)) + ' tok';
           } else {
-            baseSubNote = 'Cached system & tools prefix: ' + formatTokens(cachedSysTok) + ' tok';
+            baseSubNote = '已缓存系统与工具前缀：' + formatTokens(cachedSysTok) + ' tok';
           }
         } else if (compactCount > 0 && data.checkpointSummaryBytes > 0) {
-          baseSubNote = 'Compaction summary payload: ' + formatBytes(data.checkpointSummaryBytes) + ' (~' + formatTokens(data.checkpointSummaryEstTokens) + ' tok)';
+          baseSubNote = '压缩摘要载荷：' + formatBytes(data.checkpointSummaryBytes) + ' (~' + formatTokens(data.checkpointSummaryEstTokens) + ' tok)';
         }
 
         const activeToolCalls = Number(data.activeToolCallsCount) || 0;
         const growthSubNote =
-          activePrompts + ' prompt' + (activePrompts === 1 ? '' : 's') + ' · ' +
-          activeToolCalls + ' tool call' + (activeToolCalls === 1 ? '' : 's') +
-          ' since ' + (compactCount > 0 ? 'last compact' : 'conversation start');
+          '自' + (compactCount > 0 ? '上次压缩' : '对话开始') + '以来：' +
+          activePrompts + ' 轮提问 · ' +
+          activeToolCalls + ' 次工具调用';
 
         const activeSkills = Array.isArray(data.activeSkills) ? data.activeSkills : [];
         const compactedSkills = Array.isArray(data.compactedSkills) ? data.compactedSkills : [];
         let skillsHtml = '';
         if (activeSkills.length === 0 && compactedSkills.length === 0) {
-          skillsHtml = '<div class="ctx-empty-note">No skills loaded in this conversation.</div>';
+          skillsHtml = '<div class="ctx-empty-note">本对话暂未加载任何技能。</div>';
         } else {
           if (activeSkills.length > 0) {
             for (const s of activeSkills) {
               const filesInfo = Array.isArray(s.files) && s.files.length > 0 ? s.files.join(', ') : 'SKILL.md';
-              const metaNote = s.count > 1 ? s.count + ' reads' : filesInfo;
+              const metaNote = s.count > 1 ? s.count + ' 次读取' : filesInfo;
               skillsHtml +=
                 '<div class="ctx-row" title="' + escapeHtml(s.name + ' (' + filesInfo + ')') + '">' +
                   '<div class="ctx-row-left">' +
@@ -2645,14 +2890,14 @@
                 '</div>';
             }
           } else {
-            skillsHtml += '<div class="ctx-empty-note">No skills read in the active window.</div>';
+            skillsHtml += '<div class="ctx-empty-note">当前活跃窗口未读取技能。</div>';
           }
           if (compactedSkills.length > 0) {
             skillsHtml +=
-              '<div class="ctx-row-sub" style="margin-top:2px;">Before last compact (compacted):</div>' +
+              '<div class="ctx-row-sub" style="margin-top:2px;">上次压缩前（已压缩）：</div>' +
               '<div class="ctx-compacted-pills">' +
                 compactedSkills.map((s) =>
-                  '<span class="ctx-compacted-pill" title="Loaded before last compaction">' +
+                  '<span class="ctx-compacted-pill" title="上次压缩前已加载">' +
                     escapeHtml(s.name + ' · ' + formatBytes(s.bytes)) +
                   '</span>'
                 ).join('') +
@@ -2690,7 +2935,7 @@
         const heaviestSteps = Array.isArray(data.heaviestSteps) ? data.heaviestSteps : [];
         let heaviestHtml = '';
         if (heaviestSteps.length === 0) {
-          heaviestHtml = '<div class="ctx-empty-note">No tool activity in the active window yet.</div>';
+          heaviestHtml = '<div class="ctx-empty-note">当前活跃窗口暂无工具调用记录。</div>';
         } else {
           for (let i = 0; i < heaviestSteps.length; i++) {
             const st = heaviestSteps[i];
@@ -2713,8 +2958,8 @@
           let filesRows = '';
           for (const f of topFiles) {
             const countsParts = [];
-            if (f.readCount > 0) countsParts.push(f.readCount + 'r');
-            if (f.editCount > 0) countsParts.push(f.editCount + 'w');
+            if (f.readCount > 0) countsParts.push(f.readCount + '读');
+            if (f.editCount > 0) countsParts.push(f.editCount + '写');
             filesRows +=
               '<div class="ctx-row" title="' + escapeHtml(f.path) + '">' +
                 '<div class="ctx-row-left">' +
@@ -2726,7 +2971,7 @@
           }
           topFilesSectionHtml =
             '<div class="ctx-section">' +
-              '<div class="ctx-section-title">Most Touched Files (Active Window)</div>' +
+              '<div class="ctx-section-title">高频读写文件（活跃窗口）</div>' +
               filesRows +
             '</div>';
         }
@@ -2735,7 +2980,7 @@
           '<div class="modal-card ctx-modal-card" role="dialog" aria-modal="true">' +
             '<div class="ctx-modal-head">' +
               '<div class="ctx-modal-title-wrap">' +
-                '<div class="modal-title">Context Window Breakdown</div>' +
+                '<div class="modal-title">上下文窗口深度拆解</div>' +
                 '<div class="ctx-modal-sub">' + escapeHtml(subText) + '</div>' +
               '</div>' +
               '<span class="ctx-modal-pill">' + escapeHtml(pillText) + '</span>' +
@@ -2748,7 +2993,7 @@
                       const pct = curTok > 0 ? Math.min(100, Math.round((grp.numTokens / Math.max(curTok, data.serverTokenBreakdown.totalTokens || 1)) * 100)) : 0;
                       return '<div class="ctx-cat-block">' +
                         '<div class="ctx-row">' +
-                          '<div class="ctx-row-left"><span class="ctx-row-label">' + escapeHtml(grp.name) + '</span><span class="ctx-row-sub">(' + pct + '%)</span></div>' +
+                          '<div class="ctx-row-left"><span class="ctx-row-label">' + escapeHtml(localizeBreakdownGroupName(grp.name)) + '</span><span class="ctx-row-sub">(' + pct + '%)</span></div>' +
                           '<span class="ctx-row-val">' + escapeHtml(formatTokens(grp.numTokens) + ' tok') + '</span>' +
                         '</div>' +
                         '<div class="ctx-cat-bar"><div class="ctx-cat-bar-fill" style="width:' + Math.max(3, pct) + '%;"></div></div>' +
@@ -2773,7 +3018,7 @@
                 '<div class="ctx-row">' +
                   '<div class="ctx-row-left">' +
                     '<span class="ctx-dot" style="background:#10b981;"></span>' +
-                    '<span class="ctx-row-label">Active Conversation Growth</span>' +
+                    '<span class="ctx-row-label">活跃对话增量</span>' +
                   '</div>' +
                   '<span class="ctx-row-val">+' + escapeHtml(formatTokens(growthTok) + ' tok') + '</span>' +
                 '</div>' +
@@ -2781,24 +3026,24 @@
               '</div>' +
 
               '<div class="ctx-section">' +
-                '<div class="ctx-section-title">2. Loaded Skills</div>' +
+                '<div class="ctx-section-title">2. 已加载技能</div>' +
                 skillsHtml +
               '</div>' +
 
               '<div class="ctx-section">' +
-                '<div class="ctx-section-title">3. Tool Activity (Active Window)</div>' +
+                '<div class="ctx-section-title">3. 工具调用分布（活跃窗口）</div>' +
                 categoriesHtml +
               '</div>' +
 
               '<div class="ctx-section">' +
-                '<div class="ctx-section-title">4. Top 5 Heaviest Steps</div>' +
+                '<div class="ctx-section-title">4. 体积最大的前 5 步</div>' +
                 heaviestHtml +
               '</div>' +
 
               topFilesSectionHtml +
             '</div>' +
             '<div class="modal-actions">' +
-              '<button class="btn-secondary" data-action="close-modal">Close</button>' +
+              '<button class="btn-secondary" data-action="close-modal">关闭</button>' +
             '</div>' +
           '</div>'
         );
@@ -2833,7 +3078,7 @@
           }
           const data = await res.json().catch(() => ({}));
           if (!res.ok || data.error) {
-            throw new Error(data.error || 'Failed to load context breakdown');
+            throw new Error(data.error || '加载上下文拆解失败');
           }
           state.contextModalData = data;
           state.contextModalLoading = false;
@@ -2853,7 +3098,7 @@
             return;
           }
           state.contextModalLoading = false;
-          state.contextModalError = err && err.message ? err.message : 'Failed to load context breakdown';
+          state.contextModalError = err && err.message ? err.message : '加载上下文拆解失败';
           refreshContextBreakdownModal();
         }
       }
@@ -2912,7 +3157,7 @@
         const details = state.expandedDetails.get(card.id);
         if (!details) return '';
         if (details.loading) {
-          return '<div class="drawer"><span class="muted">Loading history...</span></div>';
+          return '<div class="drawer"><span class="muted">正在加载历史...</span></div>';
         }
 
         let html = '<div class="drawer">';
@@ -2975,7 +3220,7 @@
             '</span>' +
           '</div>';
         if (prompts.length === 0) {
-          html += '<div class="muted">No user prompts recorded.</div>';
+          html += '<div class="muted">暂无用户提问记录。</div>';
         } else {
           html += '<div class="prompts-scroll" style="max-height:none;gap:8px;" data-scroll-key="' + escapeHtml(card.id + ':prompts') + '">';
           for (const p of prompts) {
@@ -2996,19 +3241,26 @@
             const quotaLeftHtml = leftParts.length > 0
               ? '<span style="font-size:11px;display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap;">' + leftParts.join(' · ') + '</span>'
               : '';
+            const pKey = card.id + ':prompt:' + p.index;
+            const pExpanded = state.expandedPromptKeys.has(pKey);
+            const needsExpand = String(p.text ?? '').length > 100 || /\n/.test(p.text);
             const aiPreview = typeof p.aiText === 'string' ? p.aiText.trim() : '';
             html +=
               '<div class="prompt-item" style="padding:10px 12px;border-radius:8px;">' +
                 '<div class="prompt-item-head" style="margin-bottom:5px;gap:8px;align-items:center;">' +
                   '<span style="display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0;">' +
-                    '<span style="font-weight:700;color:var(--foreground,#1e293b);">#' + p.index + '</span>' +
+                    '<span style="font-weight:700;color:var(--foreground,#1e293b);">#' + escapeHtml(p.index) + '</span>' +
                     quotaLeftHtml +
                   '</span>' +
                   '<span style="flex-shrink:0;font-size:11px;">' + escapeHtml(formatRelativeTime(p.createdAt)) + '</span>' +
                 '</div>' +
-                '<div class="prompt-item-text" style="font-size:12px;line-height:1.45;color:var(--foreground,#334155);opacity:0.88;-webkit-line-clamp:4;" title="' + escapeHtml(p.text) + '">' +
+                '<div class="prompt-item-text' + (pExpanded ? ' expanded' : '') + '" data-scroll-key="' + escapeHtml(pKey) + '" style="font-size:12px;line-height:1.45;color:var(--foreground,#334155);opacity:0.88;-webkit-line-clamp:4;" title="' + escapeHtml(p.text) + '">' +
                   '<span class="conv-msg-role" style="margin-right:4px;color:var(--foreground,#1e293b);opacity:0.95;">You:</span>' + escapeHtml(p.text) +
                 '</div>' +
+                (needsExpand
+                  ? '<button class="expand-link" data-action="toggle-clamp" data-expand-key="' + escapeHtml(pKey) + '">' +
+                      (pExpanded ? '收起' : '展开') + '</button>'
+                  : '') +
                 (aiPreview
                   ? '<div class="prompt-item-text" style="margin-top:4px;font-size:12px;line-height:1.45;color:var(--foreground,#334155);opacity:0.88;-webkit-line-clamp:3;" title="' + escapeHtml(aiPreview) + '">' +
                       '<span class="conv-msg-role" style="margin-right:4px;color:var(--foreground,#1e293b);opacity:0.95;">AI:</span>' + escapeHtml(aiPreview) +
@@ -3023,19 +3275,19 @@
           const ovKey = card.id + ':overview';
           const ovExpanded = state.expandedPromptKeys.has(ovKey);
           html +=
-            '<div class="drawer-subtitle">Latest compact overview</div>' +
+            '<div class="drawer-subtitle">最近一次压缩摘要</div>' +
             '<div class="prompt-item">' +
               '<div class="prompt-item-text' + (ovExpanded ? ' expanded' : '') + '" data-scroll-key="' + escapeHtml(ovKey) + '">' +
                 escapeHtml(details.checkpointOverview) +
               '</div>' +
               '<button class="expand-link" data-action="toggle-clamp" data-expand-key="' + escapeHtml(ovKey) + '">' +
-                (ovExpanded ? 'Show less' : 'Show more') +
+                (ovExpanded ? '收起' : '展开') +
               '</button>' +
             '</div>';
         }
 
         if (Array.isArray(details.missedCommits) && details.missedCommits.length > 0) {
-          html += '<div class="drawer-subtitle">Missed commits (' + details.commitsBehind + ' behind HEAD)</div>';
+          html += '<div class="drawer-subtitle">落后提交（落后 HEAD ' + details.commitsBehind + ' 个提交）</div>';
           html += '<div class="commits-list" data-scroll-key="' + escapeHtml(card.id + ':commits') + '">';
           for (const c of details.missedCommits) {
             html +=
@@ -3105,7 +3357,7 @@
         if (m) {
           return { family: m[1].trim(), tier: m[2].trim() };
         }
-        return { family: clean || 'Default Model', tier: '' };
+        return { family: clean || '默认模型', tier: '' };
       }
 
       function getEffectiveModelsForCard(card) {
@@ -3189,7 +3441,7 @@
         const groups = groupModelsByFamily(card);
         const selected = resolveSelectedModelEntry(card, explicitModelEnum);
         if (groups.length === 0 || !selected) {
-          return '<span class="handoff-model-label">Model: detecting available models...</span>';
+          return '<span class="handoff-model-label">模型：正在检测可用模型...</span>';
         }
         const idEsc = escapeHtml(convIdAttr);
         const disabledAttr = isDisabled ? ' disabled' : '';
@@ -3205,7 +3457,7 @@
 
         let html =
           '<div class="handoff-model-group">' +
-            '<span class="handoff-model-label">Model</span>' +
+            '<span class="handoff-model-label">模型</span>' +
             '<select class="handoff-select handoff-family-select" data-conv-id="' + idEsc + '"' + disabledAttr + '>' +
               familyOpts +
             '</select>' +
@@ -3217,7 +3469,7 @@
         if (hasTiers) {
           let tierOpts = '';
           for (const m of selectedGroup.models) {
-            const tierLabel = m.tier || 'Default';
+            const tierLabel = m.tier || '默认';
             const isSel = m.modelEnum === selected.modelEnum ? ' selected' : '';
             tierOpts +=
               '<option value="' + escapeHtml(m.modelEnum) + '"' + isSel + '>' +
@@ -3226,7 +3478,7 @@
           }
           html +=
             '<div class="handoff-model-group">' +
-              '<span class="handoff-model-label">Thinking</span>' +
+              '<span class="handoff-model-label">思考</span>' +
               '<select class="handoff-select handoff-tier-select" data-conv-id="' + idEsc + '"' + disabledAttr + '>' +
                 tierOpts +
               '</select>' +
@@ -3250,39 +3502,39 @@
         const hState = getHandoffState(card.id);
         const idEsc = escapeHtml(card.id);
         let subtitleHtml = '';
-        let placeholder = 'Optional instructions or focus for the AI handoff prompt (leave empty for full task handoff)...';
+        let placeholder = '可选：填写 AI 交接提示词的侧重点或补充指令（留空则生成完整任务交接）...';
         let rows = 6;
         let readonlyAttr = '';
         let buttonsHtml =
           '<button class="btn-solid" data-action="handoff-smart-run" data-id="' + idEsc + '">' +
-            'Generate Handoff Prompt' +
+            '生成交接提示词' +
           '</button>';
 
         if (isPending) {
           subtitleHtml =
-            '<div class="drawer-subtitle" style="color:var(--foreground, #ededed);">' +
-              'Agent is generating AI handoff prompt...' +
+            '<div class="drawer-subtitle" style="color:var(--foreground, var(--ui-fg-fallback));">' +
+              'Agent 正在生成 AI 交接提示词...' +
             '</div>';
-          placeholder = 'Waiting for AI handoff prompt...';
+          placeholder = '正在等待 AI 交接提示词...';
           readonlyAttr = ' disabled readonly aria-busy="true"';
           buttonsHtml =
-            '<button class="btn-solid" disabled>Generating...</button>' +
+            '<button class="btn-solid" disabled>生成中...</button>' +
             '<button class="ghost-btn" data-action="cancel-pending-handoff" data-id="' + idEsc + '">' +
-              'Cancel' +
+              '取消' +
             '</button>';
         } else if (hState.step === 'ready') {
           subtitleHtml =
-            '<div class="drawer-subtitle" style="color:#34d399;">' +
-              'Review and edit AI handoff prompt before starting new chat' +
+            '<div class="drawer-subtitle" style="color:var(--ui-ok-text);">' +
+              '请在开启新对话前检查并编辑 AI 交接提示词' +
             '</div>';
-          placeholder = 'Handoff prompt for the new conversation...';
+          placeholder = '用于新对话的交接提示词...';
           rows = 8;
           buttonsHtml =
             '<button class="btn-solid" data-action="handoff-start-chat" data-id="' + idEsc + '">' +
-              'Start New Chat' +
+              '开启新对话' +
             '</button>' +
             '<button class="btn-outline" data-action="handoff-copy" data-id="' + idEsc + '">' +
-              'Copy' +
+              '复制' +
             '</button>';
         }
 
@@ -3312,20 +3564,20 @@
       }
 
       const PIN_ICON_SVG =
-        '<svg class="pin-icon" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" title="Pinned to top" aria-label="Pinned"><line x1="12" y1="17" x2="12" y2="22"></line><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"></path></svg>';
+        '<svg class="pin-icon" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" title="已置顶" aria-label="已置顶"><line x1="12" y1="17" x2="12" y2="22"></line><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"></path></svg>';
 
       function renderStatusBadge(item, includeUnread) {
         if (item.waitState === 'permission' || item.waitState === 'question') {
           const isQ = item.waitState === 'question';
-          const baseTip = isQ ? 'Waiting for your answer' : 'Waiting for permission approval';
+          const baseTip = isQ ? '等待你的回答' : '等待权限批准';
           const tip = item.waitToolName ? baseTip + ' (' + item.waitToolName + ')' : baseTip;
           return '<span class="wait-badge" title="' + escapeHtml(tip) + '">' + (isQ ? '?' : '!') + '</span>';
         }
         if (item.isThinking) {
-          return '<span class="thinking-dots" title="Agent is thinking"><span></span><span></span><span></span></span>';
+          return '<span class="thinking-dots" title="Agent 正在思考"><span></span><span></span><span></span></span>';
         }
         if (includeUnread && item.unread) {
-          return '<span class="unread-dot" title="Unread reply"></span>';
+          return '<span class="unread-dot" title="有未读回复"></span>';
         }
         return '';
       }
@@ -3335,14 +3587,14 @@
         const subTok = Number(card.subagentTokens) || 0;
         if (subList.length > 0) {
           const isOpen = state.expandedSubagents.has(card.id);
-          const label = '+' + formatTokens(subTok) + ' · ' + subList.length + ' sub ' + (isOpen ? '▴' : '▾');
+          const label = '+' + formatTokens(subTok) + ' · ' + subList.length + ' 个子代理 ' + (isOpen ? '▴' : '▾');
           return (
-            '<button type="button" class="subagent-pill' + (isOpen ? ' active' : '') + '" data-action="toggle-subagents" data-id="' + escapeHtml(card.id) + '" title="Show/hide spawned subagents">' +
+            '<button type="button" class="subagent-pill' + (isOpen ? ' active' : '') + '" data-action="toggle-subagents" data-id="' + escapeHtml(card.id) + '" title="展开/收起子代理列表">' +
               escapeHtml(label) +
             '</button>'
           );
         }
-        return fallbackSpan && subTok > 0 ? '<span>(+' + escapeHtml(formatTokens(subTok)) + ' sub)</span>' : '';
+        return fallbackSpan && subTok > 0 ? '<span>(+' + escapeHtml(formatTokens(subTok)) + ' 子代理)</span>' : '';
       }
 
       function renderSubagentsList(card) {
@@ -3350,13 +3602,13 @@
         if (subList.length === 0 || !state.expandedSubagents.has(card.id)) return '';
         let html = '<div class="subagents-list">';
         for (const sub of subList) {
-          const subTitle = sub.title || ('Subagent ' + String(sub.id || '').slice(0, 8));
+          const subTitle = sub.title || ('子代理 ' + String(sub.id || '').slice(0, 8));
           const badge = renderStatusBadge(sub, false);
           const statusHtml = sub.waitState
-            ? badge + '<span class="subagent-status-wait">' + (sub.waitState === 'question' ? 'Waiting answer' : 'Waiting permission') + '</span>'
-            : (badge || '<span>Done</span>');
+            ? badge + '<span class="subagent-status-wait">' + (sub.waitState === 'question' ? '等待回答' : '等待授权') + '</span>'
+            : (badge || '<span>已完成</span>');
           html +=
-            '<div class="subagent-row" data-action="open-subagent" data-id="' + escapeHtml(sub.id) + '" title="Open subagent conversation: ' + escapeHtml(subTitle) + '">' +
+            '<div class="subagent-row" data-action="open-subagent" data-id="' + escapeHtml(sub.id) + '" title="打开子代理对话：' + escapeHtml(subTitle) + '">' +
               '<div class="subagent-left">' +
                 '<span class="muted">↳</span>' +
                 '<span class="subagent-title">' + escapeHtml(subTitle) + '</span>' +
@@ -3375,14 +3627,14 @@
         const tier = getCardTier(card);
         statusDotEl.className = 'dot ' + tier.dot;
 
-        const titleText = card.customTitle || card.title || card.firstPrompt || card.lastPrompt || ('Conversation ' + card.id.slice(0, 8));
+        const titleText = card.customTitle || card.title || card.firstPrompt || card.lastPrompt || ('对话 ' + card.id.slice(0, 8));
         const pinIconHtml = card.pinned ? PIN_ICON_SVG : '';
 
         let gitStatusHtml = '';
         if (card.git && card.git.hasGit) {
           gitStatusHtml = card.git.commitsBehind > 0
-            ? '<span class="drift-warn">' + card.git.commitsBehind + ' commit' + (card.git.commitsBehind === 1 ? '' : 's') + ' behind HEAD</span>'
-            : '<span class="muted">HEAD in sync</span>';
+            ? '<span class="drift-warn">落后 HEAD ' + card.git.commitsBehind + ' 个提交</span>'
+            : '<span class="muted">HEAD 已同步</span>';
         }
 
         const cur = formatTokens(card.currentTokens);
@@ -3395,7 +3647,7 @@
         if (card.ceilingExceeded || !card.observedCeiling) {
           fillPct = card.currentTokens > 0 ? 60 : 0;
           rightLabel = card.ceilingExceeded
-            ? cur + ' tok (observing new ceiling)'
+            ? cur + ' tok（正在观测新上限）'
             : cur + ' tok';
         } else {
           fillPct = Math.round((card.contextRatio || 0) * 100);
@@ -3405,12 +3657,12 @@
         }
 
         const lastCompactLabel = card.compactCount > 0 && card.lastCompactMs
-          ? 'Last compact ' + formatRelativeTime(card.lastCompactMs) + ' (' + card.promptsSinceLastCompact + ' prompt' + (card.promptsSinceLastCompact === 1 ? '' : 's') + ' ago)'
-          : 'No compactions yet';
+          ? '上次压缩 ' + formatRelativeTime(card.lastCompactMs) + '（' + card.promptsSinceLastCompact + ' 轮提问前）'
+          : '暂未发生压缩';
 
         const retentionLabel = card.compactedPrompts > 0
-          ? 'Prompts: ' + card.verbatimPrompts + ' full · ' + card.compactedPrompts + ' compacted'
-          : 'Prompts: all ' + card.promptCount + ' full';
+          ? '提问：' + card.verbatimPrompts + ' 轮完整 · ' + card.compactedPrompts + ' 轮已压缩'
+          : '提问：全部 ' + card.promptCount + ' 轮完整';
 
         const totalTok = Number(card.totalTokens) || 0;
         const totalInTok = Number(card.totalInputTokens) || 0;
@@ -3429,14 +3681,13 @@
           formatTokens(totalCacheTok) + ' 缓存 / ' +
           formatTokens(totalOutTok) + ' 输出';
         const exactTooltip =
-          totalTok.toLocaleString('en-US') + ' total tokens (' +
-          totalInTok.toLocaleString('en-US') + ' new input · ' +
-          totalCacheTok.toLocaleString('en-US') + ' cache read · ' +
-          totalOutTok.toLocaleString('en-US') + ' output' +
-          (subTok > 0 ? ' · +' + subTok.toLocaleString('en-US') + ' subagents' : '') +
-          ')';
+          '总计 ' + totalTok.toLocaleString('en-US') + ' tokens（' +
+          totalInTok.toLocaleString('en-US') + ' 新输入 · ' +
+          totalCacheTok.toLocaleString('en-US') + ' 缓存读 · ' +
+          totalOutTok.toLocaleString('en-US') + ' 输出' +
+          (subTok > 0 ? ' · +' + subTok.toLocaleString('en-US') + ' 子代理' : '') +
+          '）';
 
-        const isDetailsOpen = state.expandedDetails.has(card.id);
         const isHandoffOpen = state.openHandoffId === card.id;
         const cardWsKey = card.workspaceKey || '__unscoped__';
         const showPinnedUnread = Boolean(
@@ -3458,13 +3709,13 @@
                 '<span class="dot-sm ' + tier.dot + '"></span>' +
                 escapeHtml(tier.label) +
               '</span>' +
-              '<span class="muted">· ' + card.compactCount + ' compact' + (card.compactCount === 1 ? '' : 's') + '</span>' +
-              '<span class="muted">· ' + card.promptCount + ' prompt' + (card.promptCount === 1 ? '' : 's') + '</span>' +
+              '<span class="muted">· ' + card.compactCount + ' 次压缩</span>' +
+              '<span class="muted">· ' + card.promptCount + ' 轮提问</span>' +
             '</div>' +
             gitStatusHtml +
           '</div>' +
 
-          '<div class="meter-group" data-action="open-context-modal" data-id="' + escapeHtml(card.id) + '" title="Click to inspect context window breakdown">' +
+          '<div class="meter-group" data-action="open-context-modal" data-id="' + escapeHtml(card.id) + '" title="点击查看上下文窗口拆解">' +
             '<div class="meter-head">' +
               '<span class="muted">上下文窗口占用 (点击查看深层拆解)</span>' +
               '<span class="mono context-meter-val">' + escapeHtml(rightLabel) + '</span>' +
@@ -3494,10 +3745,11 @@
           '<div class="actions-bar">' +
             '<div class="actions-left">' +
               '<button class="btn-solid" data-action="toggle-handoff" data-id="' + escapeHtml(card.id) + '">' +
-                (isHandoffOpen ? 'Hide Handoff' : 'Smart Handoff') +
+                (isHandoffOpen ? '收起交接' : '智能交接') +
               '</button>' +
             '</div>' +
             '<div class="conv-actions">' +
+              '<button class="ghost-btn" data-action="switch-main-tab" data-tab="history">历史与提交</button>' +
               renderCardGearMenu(card, true) +
             '</div>' +
           '</div>'
@@ -3506,8 +3758,8 @@
 
       function renderCardGearMenu(card, inPinnedCard) {
         const idEsc = escapeHtml(card.id);
-        const displayTitle = card.customTitle || card.title || card.firstPrompt || card.lastPrompt || ('Conversation ' + card.id.slice(0, 8));
-        const defaultTitle = card.defaultTitle || card.firstPrompt || card.lastPrompt || ('Conversation ' + card.id.slice(0, 8));
+        const displayTitle = card.customTitle || card.title || card.firstPrompt || card.lastPrompt || ('对话 ' + card.id.slice(0, 8));
+        const defaultTitle = card.defaultTitle || card.firstPrompt || card.lastPrompt || ('对话 ' + card.id.slice(0, 8));
         const titleEsc = escapeHtml(displayTitle);
         const defaultTitleEsc = escapeHtml(defaultTitle);
         const isPinned = Boolean(card.pinned);
@@ -3519,22 +3771,22 @@
           Boolean(state.openMenuInPinned) === Boolean(inPinnedCard);
         return (
           '<div class="card-menu-wrap">' +
-            '<button class="ghost-btn gear-btn" data-action="toggle-card-menu" data-id="' + idEsc + '" title="Conversation actions" aria-label="Conversation actions">⚙</button>' +
+            '<button class="ghost-btn gear-btn" data-action="toggle-card-menu" data-id="' + idEsc + '" title="对话操作" aria-label="对话操作">⚙</button>' +
             (isMenuOpen
               ? '<div class="card-menu">' +
                   (canToggleUnread
                     ? '<button class="card-menu-item" data-action="toggle-unread-conv" data-id="' + idEsc + '" data-unread="' + (isUnread ? '1' : '0') + '">' +
-                        (isUnread ? 'Mark as read' : 'Mark as unread') +
+                        (isUnread ? '标为已读' : '标为未读') +
                       '</button>'
                     : '') +
                   '<button class="card-menu-item" data-action="toggle-pin-conv" data-id="' + idEsc + '" data-pinned="' + (isPinned ? '1' : '0') + '">' +
-                    (isPinned ? 'Unpin from top' : 'Pin to top') +
+                    (isPinned ? '取消置顶' : '置顶对话') +
                   '</button>' +
-                  '<button class="card-menu-item" data-action="prompt-rename-conv" data-id="' + idEsc + '" data-title="' + titleEsc + '" data-default-title="' + defaultTitleEsc + '">Rename...</button>' +
-                  '<button class="card-menu-item" data-action="copy-conv-id" data-id="' + idEsc + '">Copy ID</button>' +
+                  '<button class="card-menu-item" data-action="prompt-rename-conv" data-id="' + idEsc + '" data-title="' + titleEsc + '" data-default-title="' + defaultTitleEsc + '">重命名...</button>' +
+                  '<button class="card-menu-item" data-action="copy-conv-id" data-id="' + idEsc + '">复制 ID</button>' +
                   '<div class="ctx-menu-sep"></div>' +
-                  '<button class="card-menu-item" data-action="archive-conv" data-id="' + idEsc + '">Archive</button>' +
-                  '<button class="card-menu-item danger" data-action="prompt-delete-conv" data-id="' + idEsc + '" data-title="' + titleEsc + '">Delete</button>' +
+                  '<button class="card-menu-item" data-action="archive-conv" data-id="' + idEsc + '">归档</button>' +
+                  '<button class="card-menu-item danger" data-action="prompt-delete-conv" data-id="' + idEsc + '" data-title="' + titleEsc + '">删除</button>' +
                 '</div>'
               : '') +
           '</div>'
@@ -3543,7 +3795,7 @@
 
       function renderCompactRowHeader(card, showWorkspaceName) {
         const tier = getCardTier(card);
-        const titleText = card.customTitle || card.title || card.firstPrompt || card.lastPrompt || ('Conversation ' + card.id.slice(0, 8));
+        const titleText = card.customTitle || card.title || card.firstPrompt || card.lastPrompt || ('对话 ' + card.id.slice(0, 8));
         const pinIconHtml = card.pinned ? PIN_ICON_SVG : '';
         const showRowUnread = Boolean(card.id !== state.lastPinnedId && card.unread);
         const userMsgText = (card.lastPrompt || card.firstPrompt || '').trim();
@@ -3557,14 +3809,14 @@
           if (showUserLine) {
             previewsHtml +=
               '<div class="conv-msg-line" title="' + escapeHtml(userMsgText) + '">' +
-                '<span class="conv-msg-role">You:</span>' +
+                '<span class="conv-msg-role">你：</span>' +
                 '<span class="conv-msg-text">' + escapeHtml(userMsgText) + '</span>' +
               '</div>';
           }
           if (card.waitState) {
             const waitFallback = card.waitState === 'question'
-              ? 'Waiting for your answer...'
-              : 'Waiting for permission...';
+              ? '等待你的回答...'
+              : '等待权限批准...';
             const waitText = aiMsgText || waitFallback;
             previewsHtml +=
               '<div class="conv-msg-line conv-msg-ai waiting" title="' + escapeHtml(waitText) + '">' +
@@ -3573,9 +3825,9 @@
               '</div>';
           } else if (card.isThinking) {
             previewsHtml +=
-              '<div class="conv-msg-line conv-msg-ai thinking" title="' + escapeHtml(aiMsgText || 'Agent is thinking...') + '">' +
+              '<div class="conv-msg-line conv-msg-ai thinking" title="' + escapeHtml(aiMsgText || 'Agent 正在思考...') + '">' +
                 '<span class="conv-msg-role">AI:</span>' +
-                '<span class="conv-msg-text">' + escapeHtml(aiMsgText || 'Thinking...') + '</span>' +
+                '<span class="conv-msg-text">' + escapeHtml(aiMsgText || '思考中...') + '</span>' +
               '</div>';
           } else if (aiMsgText) {
             previewsHtml +=
@@ -3588,13 +3840,13 @@
         }
 
         const compactedNote = card.compactedPrompts > 0
-          ? ' (' + card.compactedPrompts + ' compacted)'
+          ? '（' + card.compactedPrompts + ' 轮已压缩）'
           : '';
 
         let gitNoteHtml = '';
         if (card.git && card.git.hasGit) {
           gitNoteHtml = card.git.commitsBehind > 0
-            ? '<span class="drift-warn">· ' + card.git.commitsBehind + ' behind</span>'
+            ? '<span class="drift-warn">· 落后 ' + card.git.commitsBehind + '</span>'
             : '<span>· HEAD</span>';
         }
 
@@ -3619,7 +3871,7 @@
         const isDetailsOpen = state.expandedDetails.has(card.id);
 
         const tokNoteHtml = card.totalTokens > 0
-          ? '<span title="' + escapeHtml((Number(card.totalTokens) || 0).toLocaleString('en-US') + ' total tokens used') + '">· ' + escapeHtml(formatTokens(card.totalTokens)) + ' tok</span>'
+          ? '<span title="' + escapeHtml('累计使用 ' + (Number(card.totalTokens) || 0).toLocaleString('en-US') + ' tokens') + '">· ' + escapeHtml(formatTokens(card.totalTokens)) + ' tok</span>'
           : '';
 
         return (
@@ -3638,7 +3890,7 @@
                 '<span class="dot-sm ' + tier.dot + '"></span>' +
                 escapeHtml(tier.label) + ' · ' + card.compactCount +
               '</span>' +
-              '<span>· ' + card.promptCount + ' prompts' + escapeHtml(compactedNote) + '</span>' +
+              '<span>· ' + card.promptCount + ' 轮提问' + escapeHtml(compactedNote) + '</span>' +
               tokNoteHtml +
               renderSubagentPill(card, false) +
               gitNoteHtml +
@@ -3647,10 +3899,10 @@
             renderSubagentsList(card) +
             '<div class="conv-actions">' +
               '<button class="ghost-btn" data-action="toggle-handoff" data-id="' + escapeHtml(card.id) + '">' +
-                (isHandoffOpen ? 'Hide Handoff' : 'Handoff') +
+                (isHandoffOpen ? '收起交接' : '交接') +
               '</button>' +
               '<button class="ghost-btn" data-action="toggle-details" data-id="' + escapeHtml(card.id) + '">' +
-                (isDetailsOpen ? 'Hide' : 'History') +
+                (isDetailsOpen ? '收起' : '历史') +
               '</button>' +
               renderCardGearMenu(card, false) +
             '</div>' +
@@ -3755,7 +4007,7 @@
             key: pinnedCard.workspaceKey || '',
             projectId: pinnedCard.projectId || '',
             path: pinnedCard.workspacePath || '',
-            name: pinnedCard.workspaceName || 'Current Project'
+            name: pinnedCard.workspaceName || '当前项目'
           };
         }
         const firstProjWs = state.workspaces.find((w) => w.key !== '__unscoped__' && (w.projectId || w.path));
@@ -3825,28 +4077,28 @@
             '</option>';
         }
         selectOptsHtml +=
-          '<option value="__unscoped__"' + (isGeneral ? ' selected' : '') + '>No Project (General)</option>';
+          '<option value="__unscoped__"' + (isGeneral ? ' selected' : '') + '>无项目（通用）</option>';
 
         newChatSlotEl.innerHTML =
           '<div class="new-chat-drawer" data-scope-key="' + escapeHtml(scopeKey) + '">' +
             '<div class="new-chat-scope-row">' +
               '<div class="handoff-model-group" style="flex:1;min-width:0;">' +
-                '<span class="handoff-model-label">Project</span>' +
+                '<span class="handoff-model-label">项目</span>' +
                 '<select class="handoff-select" id="new-chat-project-select" style="max-width:100%;flex:1;min-width:0;"' + (state.newChatSending ? ' disabled' : '') + '>' +
                   selectOptsHtml +
                 '</select>' +
               '</div>' +
             '</div>' +
-            '<textarea class="new-chat-textarea" id="new-chat-textarea" rows="5" placeholder="Write a prompt to start a new conversation... (Ctrl+Enter to send)"' + (state.newChatSending ? ' readonly' : '') + '>' +
+            '<textarea class="new-chat-textarea" id="new-chat-textarea" rows="5" placeholder="输入提示词以开启新对话...（Ctrl+Enter 发送）"' + (state.newChatSending ? ' readonly' : '') + '>' +
               escapeHtml(state.newChatText) +
             '</textarea>' +
             '<div class="handoff-model-bar" data-model-sync-key="' + escapeHtml(nextModelSyncKey) + '">' +
               renderNewChatModelBarInner(pinnedCard) +
             '</div>' +
             '<div style="display:flex;align-items:center;justify-content:flex-end;gap:6px;">' +
-              '<button class="ghost-btn" data-action="toggle-new-chat"' + (state.newChatSending ? ' disabled' : '') + '>Cancel</button>' +
+              '<button class="ghost-btn" data-action="toggle-new-chat"' + (state.newChatSending ? ' disabled' : '') + '>取消</button>' +
               '<button class="btn-solid" data-action="submit-new-chat"' + (state.newChatSending ? ' disabled' : '') + '>' +
-                (state.newChatSending ? 'Starting...' : 'Start Chat') +
+                (state.newChatSending ? '开启中...' : '开始对话') +
               '</button>' +
             '</div>' +
           '</div>';
@@ -3904,20 +4156,20 @@
             ? ' data-project-id="' + escapeHtml(ws.projectId) + '" data-project-name="' + escapeHtml(ws.name) + '"'
             : '';
           const tip = ws.projectId
-            ? (ws.path ? ws.path + ' · Right-click for options' : 'Right-click for options')
-            : (ws.path ? ws.path + ' · Right-click to start new chat' : 'Right-click to start new chat');
+            ? (ws.path ? ws.path + ' · 右键查看更多选项' : '右键查看更多选项')
+            : (ws.path ? ws.path + ' · 右键开启新对话' : '右键开启新对话');
           let indicatorHtml = '';
           if (hasWaitPerm) {
-            indicatorHtml += '<span class="wait-badge" title="Waiting for permission approval in this project">!</span>';
+            indicatorHtml += '<span class="wait-badge" title="该项目有对话正在等待权限批准">!</span>';
           }
           if (hasWaitQuestion) {
-            indicatorHtml += '<span class="wait-badge" title="Waiting for your answer in this project">?</span>';
+            indicatorHtml += '<span class="wait-badge" title="该项目有对话正在等待你的回答">?</span>';
           }
           if (hasThinking) {
-            indicatorHtml += '<span class="thinking-dots" title="Agent is thinking in this project"><span></span><span></span><span></span></span>';
+            indicatorHtml += '<span class="thinking-dots" title="该项目有 Agent 正在思考"><span></span><span></span><span></span></span>';
           }
           if (hasUnread) {
-            indicatorHtml += '<span class="unread-dot" title="Unread reply in this project"></span>';
+            indicatorHtml += '<span class="unread-dot" title="该项目有未读回复"></span>';
           }
           html +=
             '<button class="scope-tab ' + (isActive ? 'active' : '') + '" data-ws="' + escapeHtml(ws.key) + '" data-ws-name="' + escapeHtml(ws.name) + '"' + projAttrs + ' title="' + escapeHtml(tip) + '">' +
@@ -3928,7 +4180,7 @@
 
         html +=
           '<button class="scope-tab ' + (effectiveScope === '__all__' ? 'active' : '') + '" data-ws="__all__">' +
-            '<span>All (' + totalMainCount + ')</span>' +
+            '<span>全部 (' + totalMainCount + ')</span>' +
           '</button>';
 
         const archivedProjCount = Array.isArray(state.archivedProjects) ? state.archivedProjects.length : 0;
@@ -3936,8 +4188,8 @@
         const totalArchivedCount = archivedProjCount + archivedConvCount;
         if (totalArchivedCount > 0) {
           html +=
-            '<button class="scope-tab scope-tab-archived" data-action="open-archived-modal" title="View and restore archived conversations and projects">' +
-              'Archived (' + totalArchivedCount + ')' +
+            '<button class="scope-tab scope-tab-archived" data-action="open-archived-modal" title="查看并恢复已归档的对话与项目">' +
+              '已归档 (' + totalArchivedCount + ')' +
             '</button>';
         }
 
@@ -4162,8 +4414,8 @@
         } else {
           statusDotEl.className = 'dot dot-fresh';
           const emptyPinnedMsg = state.activeWorkspaceKey
-            ? 'No active conversation in this workspace yet.'
-            : 'No active conversation detected yet.';
+            ? '当前工作区暂无活跃对话。'
+            : '暂未检测到活跃对话。';
           const emptyPinnedHtml = '<div class="empty-box">' + emptyPinnedMsg + '</div>';
           if (pinnedContainer.innerHTML !== emptyPinnedHtml) {
             pinnedContainer.innerHTML = emptyPinnedHtml;
@@ -4213,13 +4465,13 @@
         const wsObj = state.workspaces.find((w) => w.key === effectiveScope);
         const scopeTitle = q
           ? (effectiveScope === '__all__'
-              ? 'Matching conversations (All)'
-              : 'Matching conversations in ' + ((wsObj && wsObj.name) || 'workspace'))
+              ? '匹配的对话（全部）'
+              : ((wsObj && wsObj.name) || '工作区') + ' 中的匹配对话')
           : (effectiveScope === '__all__'
-              ? 'Other conversations (All)'
-              : 'Other conversations in ' + ((wsObj && wsObj.name) || 'workspace'));
+              ? '其他对话（全部）'
+              : ((wsObj && wsObj.name) || '工作区') + ' 中的其他对话');
         listHeaderTitle.textContent = scopeTitle;
-        listHeaderCount.textContent = filtered.length + ' chat' + (filtered.length === 1 ? '' : 's');
+        listHeaderCount.textContent = filtered.length + ' 个对话';
 
         if (sectionOtherEl && sectionOtherEl.classList.contains('collapsed')) {
           return;
@@ -4229,7 +4481,7 @@
         if (filtered.length === 0) {
           let emptyHtml;
           if (rawQuery) {
-            emptyHtml = '<div class="empty-box no-results">No results for \'' + escapeHtml(rawQuery) + '\'</div>';
+            emptyHtml = '<div class="empty-box no-results">未找到与 "' + escapeHtml(rawQuery) + '" 相关的结果</div>';
           } else {
             const hasAnyInScope =
               effectiveScope === '__all__' ||
@@ -4238,9 +4490,9 @@
               );
             const emptyMsg = effectiveScope !== '__all__'
               ? (hasAnyInScope
-                  ? 'No other conversations in this workspace. Select "All" to browse other projects.'
-                  : 'No conversations in this project yet. Click "+ New" to start one.')
-              : 'No other conversations match the current filter.';
+                  ? '当前工作区暂无其他对话，可选择“全部”浏览其他项目。'
+                  : '该项目暂无对话，点击“+ 新对话”开始。')
+              : '没有符合当前筛选条件的其他对话。';
             emptyHtml = '<div class="empty-box">' + emptyMsg + '</div>';
           }
           if (cardsContainer.innerHTML !== emptyHtml) {
@@ -4301,15 +4553,15 @@
         if (updateDotEl) updateDotEl.style.display = hasUpdate ? 'inline-block' : 'none';
         btnUpdate.classList.toggle('has-update', hasUpdate);
         btnUpdate.disabled = Boolean(state.pluginUpdating);
-        if (btnUpdateLabelEl) btnUpdateLabelEl.textContent = state.pluginUpdating ? 'Updating...' : 'Update';
+        if (btnUpdateLabelEl) btnUpdateLabelEl.textContent = state.pluginUpdating ? '更新中...' : '更新';
         if (state.pluginUpdating) {
-          btnUpdate.title = 'Checking and applying AGY Cockpit update...';
+          btnUpdate.title = '正在检查并应用 AGY Cockpit 更新...';
         } else if (hasUpdate) {
-          btnUpdate.title = 'Update available on GitHub (' + (pu?.installedShort || 'installed') + ' -> ' + (pu?.remoteShort || 'latest') + '). Click to update and reload.';
+          btnUpdate.title = 'GitHub 有可用更新（' + (pu?.installedShort || '当前') + ' -> ' + (pu?.remoteShort || '最新') + '），点击更新并重载。';
         } else if (pu && pu.installedShort) {
-          btnUpdate.title = 'AGY Cockpit (' + pu.installedShort + '). Click to check GitHub for updates.';
+          btnUpdate.title = 'AGY Cockpit (' + pu.installedShort + ')，点击检查 GitHub 更新。';
         } else {
-          btnUpdate.title = 'Check for AGY Cockpit updates on GitHub';
+          btnUpdate.title = '检查 GitHub 上的 AGY Cockpit 更新';
         }
       }
 
@@ -4348,9 +4600,9 @@
 
         const firstIssue = issues[0];
         const shortLabel =
-          (diag.agyUpdated ? 'AGY Update: ' : 'AGY API Issue: ') +
+          (diag.agyUpdated ? 'AGY 已更新：' : 'AGY 接口异常：') +
           issues.length +
-          (issues.length === 1 ? ' contract (' + firstIssue.id + ')' : ' contracts');
+          (issues.length === 1 ? ' 项契约（' + firstIssue.id + '）' : ' 项契约');
 
         let drawerHtml = '';
         if (state.diagExpanded) {
@@ -4362,25 +4614,25 @@
                 '<div class="diag-issue-top">' +
                   '<div style="display:flex;align-items:center;gap:6px;">' +
                     '<span class="diag-badge ' + bClass + '">' + escapeHtml(item.status) + '</span>' +
-                    '<strong style="font-size:12.5px;color:var(--foreground,#ededed);">' + escapeHtml(item.title || item.id) + '</strong>' +
+                    '<strong style="font-size:12.5px;color:var(--foreground,var(--ui-fg-fallback));">' + escapeHtml(item.title || item.id) + '</strong>' +
                   '</div>' +
                   '<span class="diag-symbol">' + escapeHtml(item.codeSymbol || '') + '</span>' +
                 '</div>' +
-                '<div style="color:var(--foreground,#e2e2e2);">' + escapeHtml(item.detail || '') + '</div>' +
+                '<div style="color:var(--foreground,var(--ui-fg-fallback));">' + escapeHtml(item.detail || '') + '</div>' +
                 (item.fixHint
-                  ? '<div class="muted" style="font-size:11.5px;">Fix: ' + escapeHtml(item.fixHint) + '</div>'
+                  ? '<div class="muted" style="font-size:11.5px;">修复建议：' + escapeHtml(item.fixHint) + '</div>'
                   : '') +
               '</div>';
           }
           drawerHtml =
             '<div class="diag-drawer' + (isFail ? ' is-fail' : '') + '">' +
               '<div class="diag-drawer-head">' +
-                '<span>Antigravity Contract Verifier (' + issues.length + ')</span>' +
+                '<span>Antigravity 契约自检 (' + issues.length + ')</span>' +
                 '<div style="display:flex;align-items:center;gap:5px;">' +
                   '<button class="ghost-btn" data-action="diag-recheck"' + (state.diagRechecking ? ' disabled' : '') + '>' +
-                    (state.diagRechecking ? 'Checking...' : 'Re-run Doctor') +
+                    (state.diagRechecking ? '检测中...' : '重新自检') +
                   '</button>' +
-                  '<button class="btn-solid" style="padding:3px 9px;font-size:12px;" data-action="diag-copy">Copy Fix Prompt</button>' +
+                  '<button class="btn-solid" style="padding:3px 9px;font-size:12px;" data-action="diag-copy">复制修复提示</button>' +
                 '</div>' +
               '</div>' +
               cardsHtml +
@@ -4389,16 +4641,16 @@
 
         const barHtml =
           '<div class="diag-bar' + (isFail ? ' is-fail' : '') + '">' +
-            '<div class="diag-bar-left" data-action="diag-toggle" title="Click to inspect broken or changed AGY contracts">' +
+            '<div class="diag-bar-left" data-action="diag-toggle" title="点击查看异常或变更的 AGY 契约">' +
               '<span class="dot-sm ' + (isFail ? 'dot-polluted' : 'dot-heavy') + '"></span>' +
               '<span class="diag-bar-title">' + escapeHtml(shortLabel) + '</span>' +
             '</div>' +
             '<div class="diag-bar-actions">' +
               '<button class="ghost-btn" style="padding:2px 7px;font-size:12px;" data-action="diag-toggle">' +
-                (state.diagExpanded ? 'Hide' : 'Details') +
+                (state.diagExpanded ? '收起' : '详情') +
               '</button>' +
-              '<button class="ghost-btn" style="padding:2px 7px;font-size:12px;" data-action="diag-copy" title="Copy diagnostic fix prompt for agent">Copy Fix</button>' +
-              '<button class="ghost-btn" style="padding:2px 6px;font-size:13px;" data-action="diag-dismiss" title="Dismiss warning for this session">×</button>' +
+              '<button class="ghost-btn" style="padding:2px 7px;font-size:12px;" data-action="diag-copy" title="复制给 Agent 的诊断修复提示">复制修复</button>' +
+              '<button class="ghost-btn" style="padding:2px 6px;font-size:13px;" data-action="diag-dismiss" title="本次会话忽略此提示">×</button>' +
             '</div>' +
           '</div>';
 
@@ -4430,12 +4682,12 @@
           };
           if (issues.length === 0) {
             state.diagExpanded = false;
-            showToast('All AGY contracts healthy!');
+            showToast('所有 AGY 契约均正常');
           } else {
-            showToast('Doctor found ' + issues.length + ' contract issue(s)');
+            showToast('自检发现 ' + issues.length + ' 项契约问题');
           }
         } catch (err) {
-          showToast('Doctor check failed: ' + err.message);
+          showToast('自检失败：' + err.message);
         } finally {
           state.diagRechecking = false;
           renderDiagnosticsSticky();
@@ -4447,7 +4699,7 @@
         const issues = diag && Array.isArray(diag.issues) ? diag.issues : [];
         if (issues.length === 0) return;
         const lines = [
-          'AGY Cockpit Contract Verifier detected Antigravity (AGY) API/schema drift:',
+          'AGY Cockpit 契约自检发现 Antigravity (AGY) API / schema 变更：',
           ''
         ];
         for (const item of issues) {
@@ -4459,7 +4711,7 @@
         lines.push('');
         lines.push('Run `node setup.cjs --doctor` (and `/agy-api-audit` if needed) and fix the affected contracts in the agy-cockpit repository (sidecars/agy-cockpit/server.cjs, sidecars/agy-cockpit/ui.html, setup.cjs).');
         await copyTextToClipboard(lines.join('\n'));
-        showToast('Copied AGY contract fix prompt');
+        showToast('已复制 AGY 契约修复提示');
       }
 
       async function fetchStatus(force = false) {
@@ -4645,14 +4897,14 @@
         renderAll();
         try {
           const res = await apiFetch('/api/conversation-details?id=' + encodeURIComponent(convId));
-          if (!res.ok) throw new Error('Failed to load details');
+          if (!res.ok) throw new Error('加载详情失败');
           const data = await res.json();
           state.detailsRevCounter += 1;
           data._rev = state.detailsRevCounter;
           state.expandedDetails.set(convId, data);
         } catch {
           state.expandedDetails.delete(convId);
-          showToast('Failed to load conversation details');
+          showToast('加载对话详情失败');
         }
         renderAll();
       }
@@ -4678,7 +4930,7 @@
         const qs = new URLSearchParams({ id: convId });
         if (focus) qs.set('focus', focus);
         const res = await apiFetch('/api/handoff-summary?' + qs.toString());
-        if (!res.ok) throw new Error('Failed to build handoff request');
+        if (!res.ok) throw new Error('构造交接请求失败');
         const data = await res.json();
         return { data, focus };
       }
@@ -4704,7 +4956,7 @@
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ conversationId: pending.convId })
             }).catch(() => {});
-            showToast('Cancelled handoff generation');
+            showToast('已取消交接生成');
           }
         }
         renderAll();
@@ -4716,7 +4968,7 @@
 
         if (Date.now() - pending.requestedAtMs > 180000) {
           cancelPendingSmartHandoff(false);
-          showToast('Smart handoff timed out waiting for agent response');
+          showToast('等待 Agent 响应交接超时');
           return;
         }
 
@@ -4742,7 +4994,7 @@
         state.pendingSmartHandoff = null;
 
         renderAll();
-        showToast('AI handoff prompt ready for review');
+        showToast('交接提示词已就绪，请检查');
       }
 
       async function handleSmartHandoffRun(convId) {
@@ -4790,7 +5042,7 @@
                 throw new Error(res.error);
               }
               if (state.pendingSmartHandoff && state.pendingSmartHandoff.convId === convId) {
-                showToast('Agent is drafting smart handoff...');
+                showToast('Agent 正在生成交接提示词...');
               }
               return;
             } catch (agentErr) {
@@ -4799,7 +5051,7 @@
               }
               cancelPendingSmartHandoff(false);
               console.warn('[AgyCockpit] agent sendMessage failed:', agentErr);
-              showToast('Agent unavailable: ' + agentErr.message);
+              showToast('Agent 不可用：' + agentErr.message);
               return;
             }
           }
@@ -4807,19 +5059,19 @@
           state.pendingSmartHandoff = null;
           renderAll();
           await copyTextToClipboard(data.promptForAgentHandoff || '');
-          showToast('Copied handoff request to clipboard');
+          showToast('已复制交接请求到剪贴板');
         } catch (err) {
           if (state.pendingSmartHandoff && state.pendingSmartHandoff.convId === convId) {
             cancelPendingSmartHandoff(false);
           }
-          showToast('Error starting smart handoff: ' + err.message);
+          showToast('启动智能交接失败：' + err.message);
         }
       }
 
       async function handleStartNewChatFromHandoff(convId) {
         const promptText = readCurrentHandoffText(convId).trim();
         if (!promptText) {
-          showToast('Handoff prompt is empty');
+          showToast('交接提示词为空');
           return;
         }
 
@@ -4847,12 +5099,12 @@
               );
             }
           );
-          showToast('Started new conversation with handoff!');
+          showToast('已开启新对话并带入交接！');
           return;
         } catch (chatErr) {
           console.warn('[AgyCockpit] startConversation failed, falling back to clipboard:', chatErr);
           await copyTextToClipboard(promptText);
-          showToast('Could not start chat automatically; copied prompt to clipboard');
+          showToast('无法自动开启新对话，已复制提示词到剪贴板');
           return;
         }
       }
@@ -4865,7 +5117,7 @@
         });
         const res = await httpRes.json().catch(() => ({}));
         if (!httpRes.ok || (res && res.error)) {
-          throw new Error((res && res.error) || 'Failed to start conversation');
+          throw new Error((res && res.error) || '启动对话失败');
         }
         const rawUuidMatch =
           res && typeof res.raw === 'string'
@@ -4908,7 +5160,7 @@
         }
         const promptText = (state.newChatText || '').trim();
         if (!promptText) {
-          showToast('Write a message to start a conversation');
+          showToast('请输入消息以开启新对话');
           if (ta) ta.focus();
           return;
         }
@@ -4953,22 +5205,22 @@
               state.newChatGeneral = false;
             }
           );
-          showToast(isGeneral ? 'Started new general conversation!' : 'Started new conversation!');
+          showToast(isGeneral ? '已开启新通用对话！' : '已开启新对话！');
         } catch (err) {
           state.newChatSending = false;
           renderAll();
-          showToast('Error starting conversation: ' + err.message);
+          showToast('启动对话失败：' + err.message);
         }
       }
 
       async function handleCopyHandoffText(convId) {
         const promptText = readCurrentHandoffText(convId).trim();
         if (!promptText) {
-          showToast('Handoff prompt is empty');
+          showToast('交接提示词为空');
           return;
         }
         await copyTextToClipboard(promptText);
-        showToast('Copied handoff prompt');
+        showToast('已复制交接提示词');
       }
 
       function markConversationSeenInServer(convId) {
@@ -5064,13 +5316,13 @@
           });
           const data = await res.json().catch(() => ({}));
           if (!res.ok || data.error) {
-            throw new Error(data.error || 'Failed to update pin');
+            throw new Error(data.error || '更新置顶状态失败');
           }
           await fetchStatus(true);
-          showToast(nextPinned ? 'Pinned conversation to top' : 'Unpinned conversation');
+          showToast(nextPinned ? '已置顶对话' : '已取消置顶');
         } catch (err) {
           await fetchStatus(true);
-          showToast('Error: ' + err.message);
+          showToast('操作失败：' + err.message);
         }
       }
 
@@ -5092,13 +5344,13 @@
           });
           const data = await res.json().catch(() => ({}));
           if (!res.ok || data.error) {
-            throw new Error(data.error || 'Failed to update unread state');
+            throw new Error(data.error || '更新未读状态失败');
           }
           await fetchStatus(true);
-          showToast(wantUnread ? 'Marked conversation as unread' : 'Marked conversation as read');
+          showToast(wantUnread ? '已标为未读' : '已标为已读');
         } catch (err) {
           await fetchStatus(true);
-          showToast('Error: ' + err.message);
+          showToast('操作失败：' + err.message);
         }
       }
 
@@ -5112,23 +5364,23 @@
         const currentTitle =
           (card && (card.customTitle || card.title || card.firstPrompt || card.lastPrompt)) ||
           fallbackTitle ||
-          ('Conversation ' + convId.slice(0, 8));
+          ('对话 ' + convId.slice(0, 8));
         const defaultTitle =
           (card && (card.defaultTitle || card.firstPrompt || card.lastPrompt)) ||
           fallbackDefault ||
-          ('Conversation ' + convId.slice(0, 8));
+          ('对话 ' + convId.slice(0, 8));
         modalBackdropEl.innerHTML =
           '<div class="modal-card" role="dialog" aria-modal="true">' +
-            '<div class="modal-title">Rename Conversation</div>' +
+            '<div class="modal-title">重命名对话</div>' +
             '<div class="modal-body">' +
-              'Set a custom title for this conversation in AGY Cockpit:' +
+              '为该对话设置自定义标题：' +
               '<input type="text" class="modal-input" id="rename-conv-input" data-id="' + escapeHtml(convId) + '" value="' + escapeHtml(currentTitle) + '" placeholder="' + escapeHtml(defaultTitle) + '" autocomplete="off">' +
             '</div>' +
             '<div class="modal-actions" style="justify-content: space-between;">' +
-              '<button class="btn-secondary" data-action="reset-rename-conv" data-id="' + escapeHtml(convId) + '">Reset Default</button>' +
+              '<button class="btn-secondary" data-action="reset-rename-conv" data-id="' + escapeHtml(convId) + '">恢复默认</button>' +
               '<div style="display:flex;gap:6px;">' +
-                '<button class="btn-secondary" data-action="close-modal">Cancel</button>' +
-                '<button class="btn-primary" data-action="confirm-rename-conv" data-id="' + escapeHtml(convId) + '">Save</button>' +
+                '<button class="btn-secondary" data-action="close-modal">取消</button>' +
+                '<button class="btn-primary" data-action="confirm-rename-conv" data-id="' + escapeHtml(convId) + '">保存</button>' +
               '</div>' +
             '</div>' +
           '</div>';
@@ -5151,14 +5403,14 @@
           });
           const data = await res.json().catch(() => ({}));
           if (!res.ok || data.error) {
-            throw new Error(data.error || 'Failed to rename conversation');
+            throw new Error(data.error || '重命名对话失败');
           }
           closeModal();
           await fetchStatus(true);
-          showToast(cleanTitle ? 'Renamed conversation' : 'Restored default title');
+          showToast(cleanTitle ? '已重命名对话' : '已恢复默认标题');
         } catch (err) {
           closeModal();
-          showToast('Error: ' + err.message);
+          showToast('操作失败：' + err.message);
         }
       }
 
@@ -5171,16 +5423,16 @@
       function openProjectContextMenu(clientX, clientY, wsKey, wsName, projId) {
         if (!ctxMenuEl || !wsKey || wsKey === '__all__') return;
         state.openMenuConvId = null;
-        const displayLabel = wsKey === '__unscoped__' ? 'No Project' : (wsName || 'Project');
+        const displayLabel = wsKey === '__unscoped__' ? '无项目' : (wsName || '项目');
         let html =
           '<button class="card-menu-item" data-action="ctx-new-chat" data-ws-key="' + escapeHtml(wsKey) + '">' +
-            '<span>+ New chat in "' + escapeHtml(displayLabel) + '"</span>' +
+            '<span>+ 在「' + escapeHtml(displayLabel) + '」新建对话</span>' +
           '</button>';
         if (projId && wsKey !== '__unscoped__') {
           html +=
             '<div class="ctx-menu-sep"></div>' +
             '<button class="card-menu-item" data-action="ctx-archive-project" data-project-id="' + escapeHtml(projId) + '" data-project-name="' + escapeHtml(wsName || '') + '" data-ws-key="' + escapeHtml(wsKey) + '">' +
-              '<span>Archive "' + escapeHtml(displayLabel) + '"</span>' +
+              '<span>归档「' + escapeHtml(displayLabel) + '」</span>' +
             '</button>';
         }
         ctxMenuEl.innerHTML = html;
@@ -5230,13 +5482,13 @@
           });
           const data = await res.json().catch(() => ({}));
           if (!res.ok || data.error) {
-            throw new Error(data.error || 'Failed to update conversation');
+            throw new Error(data.error || '更新对话状态失败');
           }
           await refreshAfterArchiveMutation(!archived);
-          showToast(archived ? 'Archived conversation' : 'Restored conversation');
+          showToast(archived ? '已归档对话' : '已恢复对话');
         } catch (err) {
           closeModal();
-          showToast('Error: ' + err.message);
+          showToast('操作失败：' + err.message);
         }
       }
 
@@ -5246,16 +5498,16 @@
         state.contextModalReqSeq += 1;
         state.openMenuConvId = null;
         renderAll();
-        const safeTitle = escapeHtml(convTitle || ('Conversation ' + convId.slice(0, 8)));
+        const safeTitle = escapeHtml(convTitle || ('对话 ' + convId.slice(0, 8)));
         modalBackdropEl.innerHTML =
           '<div class="modal-card" role="dialog" aria-modal="true">' +
-            '<div class="modal-title">Delete conversation?</div>' +
+            '<div class="modal-title">删除对话？</div>' +
             '<div class="modal-body">' +
-              'Permanently delete <strong>' + safeTitle + '</strong>? This removes the trajectory from Antigravity and cannot be undone.' +
+              '确定永久删除 <strong>' + safeTitle + '</strong> 吗？此操作会从 Antigravity 移除该对话记录且无法撤销。' +
             '</div>' +
             '<div class="modal-actions">' +
-              '<button class="btn-secondary" data-action="close-modal">Cancel</button>' +
-              '<button class="btn-danger" data-action="confirm-delete-conv" data-id="' + escapeHtml(convId) + '">Delete</button>' +
+              '<button class="btn-secondary" data-action="close-modal">取消</button>' +
+              '<button class="btn-danger" data-action="confirm-delete-conv" data-id="' + escapeHtml(convId) + '">删除</button>' +
             '</div>' +
           '</div>';
         modalBackdropEl.classList.add('open');
@@ -5273,7 +5525,7 @@
           });
           const data = await res.json().catch(() => ({}));
           if (!res.ok || data.error) {
-            throw new Error(data.error || 'Failed to delete conversation');
+            throw new Error(data.error || '删除对话失败');
           }
           state.expandedDetails.delete(convId);
           state.expandedSubagents.delete(convId);
@@ -5287,10 +5539,10 @@
           }
           if (state.openHandoffId === convId) state.openHandoffId = null;
           await refreshAfterArchiveMutation(fromArchivedModal);
-          showToast('Deleted conversation');
+          showToast('已删除对话');
         } catch (err) {
           closeModal();
-          showToast('Error: ' + err.message);
+          showToast('操作失败：' + err.message);
         }
       }
 
@@ -5307,16 +5559,16 @@
         if (!modalBackdropEl || !projectId) return;
         state.activeContextModalConvId = null;
         state.contextModalReqSeq += 1;
-        const safeName = escapeHtml(projectName || 'this project');
+        const safeName = escapeHtml(projectName || '此项目');
         modalBackdropEl.innerHTML =
           '<div class="modal-card" role="dialog" aria-modal="true">' +
-            '<div class="modal-title">Archive project "' + safeName + '"?</div>' +
+            '<div class="modal-title">归档项目 "' + safeName + '"？</div>' +
             '<div class="modal-body">' +
-              'This will temporarily hide <strong>' + safeName + '</strong> and its conversations from both the Antigravity sidebar and AGY Cockpit. Nothing is deleted, and you can unarchive it anytime.' +
+              '这将在 Antigravity 侧边栏与观察台中暂时隐藏 <strong>' + safeName + '</strong> 及其对话。数据不会被删除，随时可取消归档。' +
             '</div>' +
             '<div class="modal-actions">' +
-              '<button class="btn-secondary" data-action="close-modal">Cancel</button>' +
-              '<button class="btn-primary" data-action="confirm-archive-project" data-project-id="' + escapeHtml(projectId) + '" data-project-name="' + escapeHtml(projectName || '') + '" data-ws-key="' + escapeHtml(wsKey || '') + '">Archive Project</button>' +
+              '<button class="btn-secondary" data-action="close-modal">取消</button>' +
+              '<button class="btn-primary" data-action="confirm-archive-project" data-project-id="' + escapeHtml(projectId) + '" data-project-name="' + escapeHtml(projectName || '') + '" data-ws-key="' + escapeHtml(wsKey || '') + '">归档项目</button>' +
             '</div>' +
           '</div>';
         modalBackdropEl.classList.add('open');
@@ -5334,38 +5586,38 @@
         }
         let rowsHtml = '';
         for (const c of convList) {
-          const title = c.title || c.firstPrompt || c.lastPrompt || ('Conversation ' + c.id.slice(0, 8));
-          const sub = [c.workspaceName || 'General', formatRelativeTime(c.lastActiveMs)].filter(Boolean).join(' · ');
+          const title = c.title || c.firstPrompt || c.lastPrompt || ('对话 ' + c.id.slice(0, 8));
+          const sub = [c.workspaceName || '通用', formatRelativeTime(c.lastActiveMs)].filter(Boolean).join(' · ');
           rowsHtml +=
             '<div class="modal-row">' +
               '<div class="modal-row-info">' +
                 '<span class="modal-row-name">' + escapeHtml(title) + '</span>' +
-                '<span class="modal-row-sub">Chat · ' + escapeHtml(sub) + '</span>' +
+                '<span class="modal-row-sub">对话 · ' + escapeHtml(sub) + '</span>' +
               '</div>' +
               '<div style="display:flex;gap:4px;flex-shrink:0;">' +
-                '<button class="btn-primary" data-action="confirm-unarchive-conv" data-id="' + escapeHtml(c.id) + '">Restore</button>' +
-                '<button class="btn-danger" data-action="confirm-delete-conv" data-from-archived="1" data-id="' + escapeHtml(c.id) + '" title="Delete permanently">Delete</button>' +
+                '<button class="btn-primary" data-action="confirm-unarchive-conv" data-id="' + escapeHtml(c.id) + '">恢复</button>' +
+                '<button class="btn-danger" data-action="confirm-delete-conv" data-from-archived="1" data-id="' + escapeHtml(c.id) + '" title="永久删除">删除</button>' +
               '</div>' +
             '</div>';
         }
         for (const p of projList) {
-          const chatLabel = p.count === 1 ? '1 chat' : (p.count + ' chats');
+          const chatLabel = p.count + ' 个对话';
           rowsHtml +=
             '<div class="modal-row">' +
               '<div class="modal-row-info">' +
                 '<span class="modal-row-name">' + escapeHtml(p.name) + '</span>' +
-                '<span class="modal-row-sub">Project · ' + escapeHtml(chatLabel + (p.path ? ' · ' + p.path : '')) + '</span>' +
+                '<span class="modal-row-sub">项目 · ' + escapeHtml(chatLabel + (p.path ? ' · ' + p.path : '')) + '</span>' +
               '</div>' +
-              '<button class="btn-primary" data-action="confirm-unarchive-project" data-project-id="' + escapeHtml(p.id) + '" data-project-name="' + escapeHtml(p.name) + '">Unarchive</button>' +
+              '<button class="btn-primary" data-action="confirm-unarchive-project" data-project-id="' + escapeHtml(p.id) + '" data-project-name="' + escapeHtml(p.name) + '">取消归档</button>' +
             '</div>';
         }
         modalBackdropEl.innerHTML =
           '<div class="modal-card" role="dialog" aria-modal="true">' +
-            '<div class="modal-title">Archived (' + (projList.length + convList.length) + ')</div>' +
-            '<div class="modal-body">Restore or manage archived conversations and projects:</div>' +
+            '<div class="modal-title">已归档 (' + (projList.length + convList.length) + ')</div>' +
+            '<div class="modal-body">恢复或管理已归档的对话与项目：</div>' +
             '<div class="modal-list">' + rowsHtml + '</div>' +
             '<div class="modal-actions">' +
-              '<button class="btn-secondary" data-action="close-modal">Close</button>' +
+              '<button class="btn-secondary" data-action="close-modal">关闭</button>' +
             '</div>' +
           '</div>';
         modalBackdropEl.classList.add('open');
@@ -5387,16 +5639,16 @@
           });
           const data = await res.json().catch(() => ({}));
           if (!res.ok || data.error) {
-            throw new Error(data.error || 'Failed to update project');
+            throw new Error(data.error || '更新项目状态失败');
           }
           if (archived && wsKey && state.selectedWorkspaceKey === wsKey) {
             state.selectedWorkspaceKey = '__auto__';
           }
           await refreshAfterArchiveMutation(!archived);
-          showToast((archived ? 'Archived ' : 'Unarchived ') + (projectName || 'project'));
+          showToast((archived ? '已归档 ' : '已取消归档 ') + (projectName || '项目'));
         } catch (err) {
           closeModal();
-          showToast('Error: ' + err.message);
+          showToast('操作失败：' + err.message);
         }
       }
 
@@ -5629,7 +5881,7 @@
           state.openMenuConvId = null;
           renderAll();
           await copyTextToClipboard(convId);
-          showToast('Copied conversation ID');
+          showToast('已复制对话 ID');
           return;
         }
         if (action === 'reset-rename-conv' && convId) {
@@ -5811,14 +6063,14 @@
               if (expanded) state.expandedPromptKeys.add(expandKey);
               else state.expandedPromptKeys.delete(expandKey);
               for (const btn of document.querySelectorAll('[data-action="toggle-clamp"][data-expand-key="' + expandKey + '"]')) {
-                btn.textContent = expanded ? 'Show less' : 'Show more';
+                btn.textContent = expanded ? '收起' : '展开';
                 if (btn.previousElementSibling) {
                   btn.previousElementSibling.classList.toggle('expanded', expanded);
                 }
               }
             } else {
               el.classList.toggle('expanded', expanded);
-              actionBtn.textContent = expanded ? 'Show less' : 'Show more';
+              actionBtn.textContent = expanded ? '收起' : '展开';
             }
           }
         }
@@ -6022,7 +6274,7 @@
           if (data && data.pluginUpdate) state.pluginUpdate = data.pluginUpdate;
           if (res.ok && data && data.updated) {
             reloading = true;
-            showToast('Updated to ' + (data.installedShort || 'latest') + ', reloading...');
+            showToast('已更新至 ' + (data.installedShort || '最新') + '，正在重载...');
             if (!data.serverRestarting) {
               window.location.reload();
               return;
@@ -6048,14 +6300,14 @@
           await fetchStatus(true);
           if (res.ok && data && data.upToDate) {
             const verSuffix = data.installedShort ? ' (' + data.installedShort + ')' : '';
-            showToast('Already on latest version' + verSuffix);
+            showToast('已是最新版本' + verSuffix);
           } else if (res.ok && data && data.blockedByDirty) {
-            showToast('Update ' + (data.remoteShort || '') + ' skipped (uncommitted changes in local repo)');
+            showToast('已跳过更新 ' + (data.remoteShort || '') + '（本地仓库存在未提交改动）');
           } else {
-            showToast('Update check failed: ' + ((data && data.error) || ('HTTP ' + res.status)));
+            showToast('检查更新失败：' + ((data && data.error) || ('HTTP ' + res.status)));
           }
         } catch (err) {
-          showToast('Update check failed: ' + (err && err.message ? err.message : 'network error'));
+          showToast('检查更新失败：' + (err && err.message ? err.message : '网络错误'));
         } finally {
           if (!reloading) {
             state.pluginUpdating = false;

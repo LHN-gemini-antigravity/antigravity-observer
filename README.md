@@ -9,7 +9,7 @@
 
 在 Antigravity 客户端右下角静默陪伴你的专属 **Gemini 猫娘挂件**——平时仅显示贴边主形象，AI 思考时自动切换「吃大米」差分，**出现审查需求、权限确认或提问提示时立即切换专属「确认提醒」差分、响起提示音效并冒泡点名请求主人确认的项目（确认后自动结束并恢复原本状态）**，戳一戳触发 `><` 表情、Q 弹动画、音效与三段式思考气泡，**每轮模型对话结束自动冒泡 10 秒播报本轮消耗额度**；同时保留输入框下方紧凑统计胶囊、可滚动上下文深度观察窗以及 Sidecar 原生侧栏面板。
 
-![平时待机态与输入框下方紧凑统计栏](./docs/screenshots/01-idle-and-stats.png)
+![平时待机态与输入框下方紧凑统计栏](./docs/screenshots/01-idle-and-stats.webp)
 
 ---
 
@@ -51,7 +51,8 @@
 - **每轮对话完成自动播报（10 秒自动关闭）**：
   - 每次模型思考生成结束后，自动弹出椭圆气泡展示**本轮消耗额度变化（如 `5h -1.8%`）**、最新剩余额度与**本轮新增 Token**，**10 秒后自动收起**（也可点击气泡提前关闭，支持在设置中开关）。
 - **右键遥测详情卡片 · 📅 每日 Token 统计 · 独立「⚙️ 挂件设置」面板**：
-  - **右键点击形象**打开完整详情浮窗（上下文长度 + 服务端分桶构成 + 本对话 Token 与缓存命中率 + 模型 `5h 额度` / `周额度`），底部提供 **`📅 每日 Token 统计`**（近 18 周贡献热力图 + 点击单日详情 + **`📊 详情`** 7/14/30 天完整分解弹窗，感谢 PR #7 [@Akar1Sk](https://github.com/Akar1Sk)）、**`🔍 上下文观察窗口`**、**`🔄 刷新`** 与独立的 **`⚙️ 挂件设置`** 按钮。
+  - **右键点击形象**打开完整详情浮窗（上下文长度 + 服务端分桶构成 + 本对话 Token 与缓存命中率 + 模型 `5h 额度` / `周额度`），底部提供 **`📅 每日 Token 统计`**（近 18 周贡献热力图 + 点击单日详情 + **`📊 详情`** 7/14/30 天完整分解弹窗，感谢 PR #7 [@Akar1Sk](https://github.com/Akar1Sk)）、**`🔍 上下文观察窗口`**、**`🔄 刷新`**、Windows **重启客户端**（`neko:restart-app`）与独立的 **`⚙️ 挂件设置`** 按钮。
+  - **拍平嵌套卡片与内联 Lucide 图标**：挂件浮窗、观察弹窗与设置面板去除多层嵌套边框与底色，改用单层容器 + 细分隔线与同心圆角；**36 处** UI 图标统一替换为纯内联 Lucide SVG（零外链，暗/亮双主题高对比度），并支持减弱动态效果（`prefers-reduced-motion`）。
   - 修复深度推理模型把思考 Token 或轮询延迟计入生成速度导致的 `tok/s` 虚高问题（Issues #8 感谢 [@NAGOTOXIMU](https://github.com/NAGOTOXIMU)，改用 `responseOutputTokens` 中位数采样）、修复 Windows `.bat` 一键脚本换行（Issues #1）并完善 MIT License（Issues #2）。
   - **挂件设置支持全部个性化定制**：
     - 📏 **挂件大小**（`64px` ~ `180px`，默认 `112px`）与 👁 **不透明度**（`35%` ~ `100%`）滑块实时预览；
@@ -68,7 +69,7 @@
 ### 2. 输入框统计栏 · 上下文深度观察窗 · Sidecar 侧栏
 - **输入框下方紧凑统计栏（支持字体大小调节）**：位于 `[data-testid="agent-input-box"]` 下方，紧凑显示轮次/步数、实时 `tok/s`、累计 Token、精准缓存命中率与上下文占比（可在「挂件设置」中随时显示/隐藏，并在「上下文观察窗口」内自由调节 `9px ~ 16px` 字体大小）。
 - **可滚动反重力上下文观察窗口**：点击统计栏或右键详情卡的 `🔍 上下文观察窗口` 弹出完整模态分析面板，内置 **🔠 底部统计栏字体** 调节条，并支持切换会话查看 `System / Tools / Chat` 构成拆解、模型额度倒计时、活跃工具估算、已加载 `SKILL.md`、最重步骤 Top 5 与高频读写文件。
-- **原生 Sidecar 侧栏面板**：同时注册 Antigravity `AUX_PANE` Sidecar（`sidecar://gemini-neko-cockpit/neko-cockpit/ui.html`）与配套对话 Skill。
+- **原生 Sidecar 侧栏面板**：同时注册 Antigravity `AUX_PANE` Sidecar（`sidecar://gemini-neko-cockpit/neko-cockpit/ui.html`）与配套对话 Skill；采用**双轨 CSS 变量浅/深色主题自适应**（联动宿主 `theme-change`、`--vscode-*` 与 `prefers-color-scheme: light`），已完成诊断栏/抽屉/归档弹窗/提示语全中文汉化，移除 `chAmberGlow` 发光动画并补充全局 `prefers-reduced-motion: reduce`。
 - **无损补丁机制**：通过独立分隔块 `// ===== GEMINI_NEKO_HUD_BEGIN =====` ~ `END` 注入 `app.asar` 内的 `dist/main.js` 与 `dist/preload.js` 末尾，自动生成 `.bak` 备份并完整保留 [`antigravity-zh-plugin`](https://github.com/yunjuanyunshu114-byte/antigravity-zh-plugin)（`AG_ZH`）汉化补丁。
 
 ---
@@ -78,38 +79,38 @@
 <table>
   <tr>
     <td width="50%" align="center">
-      <img src="./docs/screenshots/02-poke-bubble-quota.png" alt="左键第1次点击展示额度气泡" /><br />
+      <img src="./docs/screenshots/02-poke-bubble-quota.webp" alt="左键第1次点击展示额度气泡" /><br />
       <sub><b>左键第 1 次点击形象</b>：触发 <code>&gt;&lt;</code> 差分、音效与模型额度/上下文气泡</sub>
     </td>
     <td width="50%" align="center">
-      <img src="./docs/screenshots/03-bubble-dialogue.png" alt="左键第2次点击切换猫娘台词" /><br />
+      <img src="./docs/screenshots/03-bubble-dialogue.webp" alt="左键第2次点击切换猫娘台词" /><br />
       <sub><b>左键第 2 次点击气泡</b>：切换猫娘随机/自定义对话（第 3 次点击关闭）</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" align="center">
-      <img src="./docs/screenshots/04-turn-end-bubble.png" alt="每轮对话完成自动播报本轮额度消耗" /><br />
+      <img src="./docs/screenshots/04-turn-end-bubble.webp" alt="每轮对话完成自动播报本轮额度消耗" /><br />
       <sub><b>每轮对话结束自动冒泡</b>：触发呲牙笑彩蛋并展示本轮消耗，10 秒自动关闭</sub>
     </td>
     <td width="50%" align="center">
-      <img src="./docs/screenshots/05-right-click-card.png" alt="右键弹出完整遥测信息卡与独立设置入口" /><br />
+      <img src="./docs/screenshots/05-right-click-card.webp" alt="右键弹出完整遥测信息卡与独立设置入口" /><br />
       <sub><b>右键信息卡片</b>：查看上下文/Token/额度详情，点击底部 <b>⚙️ 挂件设置</b> 进入设置</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" align="center">
-      <img src="./docs/screenshots/06-settings-panel.png" alt="独立挂件设置面板" /><br />
+      <img src="./docs/screenshots/06-settings-panel.webp" alt="独立挂件设置面板" /><br />
       <sub><b>独立挂件设置面板</b>：挂件与气泡大小按钮、自定义形象、<code>+ 添加对话</code> 与音效控制</sub>
     </td>
     <td width="50%" align="center">
-      <img src="./docs/screenshots/07-observer-modal.png" alt="反重力上下文深度观察窗口" /><br />
+      <img src="./docs/screenshots/07-observer-modal.webp" alt="反重力上下文深度观察窗口" /><br />
       <sub><b>上下文深度观察窗口</b>：支持多会话切换、服务端分桶拆解、工具与读写文件统计</sub>
     </td>
   </tr>
 </table>
 
 <div align="center">
-  <img src="./docs/screenshots/08-frames-palette.png" alt="两套内置默认皮肤五帧表情差分浅深主题对比" width="92%" /><br />
+  <img src="./docs/screenshots/08-frames-palette.webp" alt="两套内置默认皮肤五帧表情差分浅深主题对比" width="92%" /><br />
   <sub><b>两套内置默认皮肤 · 五帧统一基底表情差分对比</b>：经典紫瞳（<code>purple</code>）与粉金异瞳（<code>heterochromia</code>）各含待机（idle）、吃大米（eat）、呲牙笑（grin）、戳一下（xd）、确认提醒（wait）在浅色与深色主题下的表现</sub>
 </div>
 
@@ -267,16 +268,17 @@ git pull origin main
 ├── docs/
 │   └── screenshots/                 # 运行效果截图 (01 ~ 08)
 ├── hud/
-│   ├── main_bridge.js               # Electron 主进程桥接、配置迁移持久化、多项目待确认采集、自定义资源选择与 RPC 兜底
-│   └── preload_hud.js               # 渲染层注入：右下角 Gemini 猫娘挂件、确认提醒气泡、右键详情卡与观察弹窗
+│   ├── main_bridge.js               # Electron 主进程桥接、配置迁移持久化、多项目待确认采集、自定义资源选择、安全重启 IPC 与 RPC 兜底
+│   └── preload_hud.js               # 渲染层注入：右下角 Gemini 猫娘挂件、椭圆气泡、拍平浮窗与 36 处内联 Lucide SVG
 ├── sidecars/neko-cockpit/
 │   ├── sidecar.json                 # Sidecar 清单 (AUX_PANE)
-│   ├── server.cjs                   # 本地观测 HTTP 服务 & Language Server / Transcript 引擎
-│   └── ui.html                      # Sidecar 侧栏 Web UI
+│   ├── server.cjs                   # 本地观测 HTTP 服务 & Language Server / Transcript 引擎（中文标签）
+│   └── ui.html                      # Sidecar 侧栏 Web UI（双轨亮/暗主题变量、全中文汉化、减弱动态效果）
 ├── skills/gemini-neko-cockpit/
 │   └── SKILL.md                     # 对话内快捷调用 Antigravity Skill
 ├── src/
 │   └── asar_patcher.js              # ASAR 无损重写与 SHA-256 块校验器
+├── package.json                     # 声明 CommonJS（避免嵌套在 ESM 父目录时误判）
 ├── plugin.json                      # Antigravity 插件元信息 (v1.5.2)
 ├── setup.cjs                        # 安装 / 暂存 / 状态检查 / 自检 / 卸载主程序
 ├── LICENSE                          # MIT 开源许可证

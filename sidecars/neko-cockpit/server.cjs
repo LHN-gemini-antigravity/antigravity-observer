@@ -433,15 +433,15 @@ function buildCenteredSearchSnippet(rawText, rawQuery, maxChars = 160) {
 
 function classifyPollution(compactCount, compactedPrompts = 0) {
   if (compactCount <= 2 && compactedPrompts === 0) {
-    return { id: 'fresh', label: 'Fresh', color: '#10b981' };
+    return { id: 'fresh', label: '新鲜', color: '#10b981' };
   }
   if (compactCount <= 5) {
-    return { id: 'warm', label: 'Warm', color: '#eab308' };
+    return { id: 'warm', label: '微热', color: '#eab308' };
   }
   if (compactCount <= 9) {
-    return { id: 'heavy', label: 'Heavy', color: '#f97316' };
+    return { id: 'heavy', label: '较重', color: '#f97316' };
   }
-  return { id: 'polluted', label: 'Polluted', color: '#ef4444' };
+  return { id: 'polluted', label: '已污染', color: '#ef4444' };
 }
 
 function parseDurationMs(val) {
@@ -736,6 +736,28 @@ function classifyToolCategory(toolName) {
   return 'subagents_mcp';
 }
 
+
+function forEachLineStream(filePath, onLine) {
+  const fd = fs.openSync(filePath, 'r');
+  const buf = Buffer.allocUnsafe(65536);
+  let carry = Buffer.alloc(0), n;
+  try {
+    while ((n = fs.readSync(fd, buf, 0, buf.length, null)) > 0) {
+      const chunk = buf.subarray(0, n);
+      const data = carry.length ? Buffer.concat([carry, chunk]) : chunk;
+      let start = 0, idx;
+      while ((idx = data.indexOf(0x0a, start)) !== -1) {
+        onLine(data.subarray(start, idx).toString('utf8'));
+        start = idx + 1;
+      }
+      carry = Buffer.from(data.subarray(start));
+    }
+    if (carry.length) onLine(carry.toString('utf8'));
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
 function scaleTokenBreakdown(rawBreakdown, realInputTokens, realTotalTokens) {
   if (!rawBreakdown || !Array.isArray(rawBreakdown.groups) || rawBreakdown.groups.length === 0) {
     return rawBreakdown || null;
@@ -825,10 +847,10 @@ function pickAuthoritativeContext(transcriptCtx, transcriptInput, afterCheckpoin
 
 function buildContextBreakdownForTranscript(convId, transcriptPath, entry, observedCeiling) {
   const categoriesMap = {
-    file_reads_search: { id: 'file_reads_search', label: 'File Reads & Search', count: 0, bytes: 0, estTokens: 0 },
-    terminal_tasks: { id: 'terminal_tasks', label: 'Terminal & Tasks', count: 0, bytes: 0, estTokens: 0 },
-    code_edits_writes: { id: 'code_edits_writes', label: 'Code Edits & Writes', count: 0, bytes: 0, estTokens: 0 },
-    subagents_mcp: { id: 'subagents_mcp', label: 'Subagents & MCP', count: 0, bytes: 0, estTokens: 0 }
+    file_reads_search: { id: 'file_reads_search', label: '文件读取与搜索', count: 0, bytes: 0, estTokens: 0 },
+    terminal_tasks: { id: 'terminal_tasks', label: '终端与任务', count: 0, bytes: 0, estTokens: 0 },
+    code_edits_writes: { id: 'code_edits_writes', label: '代码编辑与写入', count: 0, bytes: 0, estTokens: 0 },
+    subagents_mcp: { id: 'subagents_mcp', label: '子代理与 MCP', count: 0, bytes: 0, estTokens: 0 }
   };
 
   const stepsByIdx = new Map();
@@ -836,14 +858,12 @@ function buildContextBreakdownForTranscript(convId, transcriptPath, entry, obser
 
   if (transcriptPath && isFile(transcriptPath)) {
     try {
-      const rawText = fs.readFileSync(transcriptPath, 'utf-8');
-      const lines = rawText.split('\n');
-      for (let i = 0; i < lines.length; i++) {
-        const line = lines[i].trim();
-        if (!line || line.length < 2) continue;
+      forEachLineStream(transcriptPath, (rawLine) => {
+        const line = rawLine.trim();
+        if (!line || line.length < 2) return;
         try {
           const obj = JSON.parse(line);
-          if (!obj || typeof obj !== 'object') continue;
+          if (!obj || typeof obj !== 'object') return;
           if (typeof obj.step_index === 'number') {
             const prev = stepsByIdx.get(obj.step_index);
             if (prev) {
@@ -873,7 +893,7 @@ function buildContextBreakdownForTranscript(convId, transcriptPath, entry, obser
             unindexedSteps.push(obj);
           }
         } catch {}
-      }
+      });
     } catch {}
   }
 
@@ -3074,7 +3094,7 @@ const QUOTA_FAMILY_RULES = [
 ];
 
 const QUOTA_WINDOW_ORDER = { '5h': 0, daily: 1, weekly: 2, monthly: 3, other: 4 };
-const QUOTA_WINDOW_LABELS = { '5h': '5-hour', daily: 'Daily', weekly: 'Weekly', monthly: 'Monthly' };
+const QUOTA_WINDOW_LABELS = { '5h': '5 小时', daily: '每日', weekly: '每周', monthly: '每月' };
 const QUOTA_DURATION_UNIT_SECONDS = { s: 1, m: 60, h: 3600, d: 86400, w: 604800 };
 
 function classifyQuotaFamilies(...texts) {
@@ -3099,7 +3119,7 @@ function classifyQuotaWindow(windowText, ...hints) {
     if (Math.abs(seconds - 86400) < 60) return { kind: 'daily', label: QUOTA_WINDOW_LABELS.daily };
     if (Math.abs(seconds - 604800) < 60) return { kind: 'weekly', label: QUOTA_WINDOW_LABELS.weekly };
     const hours = seconds / 3600;
-    const label = hours >= 48 && hours % 24 === 0 ? `${hours / 24}-day` : `${Number(hours.toFixed(1))}-hour`;
+    const label = hours >= 48 && hours % 24 === 0 ? `${hours / 24} 天` : `${Number(hours.toFixed(1))} 小时`;
     return { kind: 'other', label };
   }
   const text = [windowText, ...hints].filter((t) => typeof t === 'string' && t).join(' ').toLowerCase();
@@ -3129,7 +3149,7 @@ function normalizeQuotaBucket(raw) {
     label: displayName,
     description: typeof raw.description === 'string' ? raw.description.trim() : '',
     windowKind: win.kind,
-    windowLabel: win.label || displayName || windowText || 'Quota',
+    windowLabel: win.label || displayName || windowText || '额度',
     usedPct: remainingPct === null ? null : Number((100 - remainingPct).toFixed(1)),
     remainingPct: remainingPct === null ? null : Number(remainingPct.toFixed(1)),
     remainingAmount: hasAmount ? amount : null,
@@ -8029,7 +8049,7 @@ class AgyCockpitServer {
             contextPct: 0,
             contextSource: 'none',
             compactions: 0,
-            pollution: { id: 'fresh', label: 'Fresh' },
+            pollution: { id: 'fresh', label: '新鲜' },
             verbatimPrompts: 0,
             compactedPrompts: 0,
             subagentCount: 0,
@@ -8719,6 +8739,14 @@ module.exports = {
   getEntryWaitState,
   isEntryThinking,
   classifyPollution,
+  parseDurationMs,
+  calcExactCacheHitPct,
+  classifyToolCategory,
+  extractSkillFromPath,
+  formatToolStepTarget,
+  cleanUserPrompt,
+  isSmartHandoffRequestText,
+  rewriteUiHtmlLinks,
   computeMedian,
   normalizeWorkspacePath,
   resolveCanonicalWorkspace,
