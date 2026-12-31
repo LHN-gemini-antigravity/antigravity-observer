@@ -62,7 +62,15 @@
       wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
       'book-open': '<path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>',
       weight: '<circle cx="12" cy="5" r="3"/><path d="M6.5 8a2 2 0 0 0-1.905 1.46L2.1 18.5A2 2 0 0 0 4 21h16a2 2 0 0 0 1.925-2.54L19.4 9.5A2 2 0 0 0 17.48 8Z"/>',
-      'file-text': '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/>'
+      'file-text': '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/>',
+      'chevron-right': '<polyline points="9 18 15 12 9 6"/>',
+      'panel-left': '<rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/>',
+      'panel-right': '<rect x="3" y="3" width="18" height="18" rx="2"/><line x1="15" y1="3" x2="15" y2="21"/>',
+      'move-horizontal': '<polyline points="18 8 22 12 18 16"/><polyline points="6 8 2 12 6 16"/><line x1="2" y1="12" x2="22" y2="12"/>',
+      'external-link': '<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>',
+      palette: '<circle cx="13.5" cy="6.5" r=".75" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".75" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".75" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".75" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/>',
+      clock: '<circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/>',
+      plus: '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>'
     };
 
     function gnIcon(name, size = 14) {
@@ -862,15 +870,15 @@
   background: color-mix(in srgb, var(--foreground, #fff) 9%, transparent);
 }
 .gn-btn-primary {
-  background: #1d4ed8;
-  color: #fff;
+  background: var(--foreground, #ededed);
+  color: var(--background, #111113);
   border-color: transparent;
   font-weight: 600;
 }
 .gn-btn-primary:hover {
-  background: #1e40af;
+  background: var(--foreground, #ededed);
   border-color: transparent;
-  opacity: 0.9;
+  opacity: 0.88;
 }
 .gn-btn-primary .gn-lucide {
   opacity: 0.92;
@@ -1002,29 +1010,140 @@
   opacity: 0.6;
   cursor: not-allowed;
 }
+.gn-set-group {
+  margin-top: 10px;
+}
+.gn-set-group-title {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--muted-foreground, #8e8e93);
+  letter-spacing: 0.03em;
+  padding: 0 2px 4px;
+}
+.gn-set-card {
+  border-radius: 9px;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.08));
+  background: color-mix(in srgb, var(--foreground, #fff) 2.5%, transparent);
+  padding: 2px 10px;
+}
 .gn-set-row {
-  margin-top: 9px;
-  padding-top: 9px;
-  border-top: 1px solid color-mix(in srgb, currentColor 10%, transparent);
+  padding: 8px 0;
+  border-top: 1px solid color-mix(in srgb, var(--border, rgba(255, 255, 255, 0.08)) 75%, transparent);
+}
+.gn-set-row:first-child {
+  border-top: 0;
 }
 .gn-set-label {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--foreground, #ededed);
+  margin-bottom: 6px;
+}
+.gn-set-label.is-toggle {
+  margin-bottom: 0;
+}
+.gn-set-meta {
+  font-size: 10.5px;
+  font-weight: 400;
+  color: var(--muted-foreground, #8e8e93);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.gn-set-hint {
+  font-size: 10px;
+  line-height: 1.4;
+  color: var(--muted-foreground, #8e8e93);
+  margin-top: 4px;
+}
+.gn-set-notice {
+  display: flex;
+  align-items: flex-start;
   gap: 6px;
-  font-size: 12px;
-  font-weight: 600;
-  margin-bottom: 5px;
+  margin: 8px 0 0;
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.3);
+  color: color-mix(in srgb, #f59e0b 82%, var(--foreground, #fef3c7));
+  font-size: 10.5px;
+  line-height: 1.38;
+}
+.gn-switch {
+  position: relative;
+  width: 30px;
+  height: 17px;
+  padding: 0;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--foreground, #fff) 10%, transparent);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+.gn-switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 11px;
+  height: 11px;
+  border-radius: 999px;
+  background: var(--muted-foreground, #a1a1aa);
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), background 0.16s ease;
+}
+.gn-switch:hover {
+  border-color: color-mix(in srgb, var(--foreground, #fff) 24%, transparent);
+}
+.gn-switch.is-active {
+  background: var(--foreground, #ededed);
+  border-color: transparent;
+}
+.gn-switch.is-active::after {
+  transform: translateX(13px);
+  background: var(--background, #111113);
+}
+.gn-swatch-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  display: inline-block;
+  border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
 }
 .gn-range {
+  -webkit-appearance: none;
+  appearance: none;
   width: 100%;
-  accent-color: var(--foreground, #e4e4e7);
+  height: 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--foreground, #fff) 14%, transparent);
+  outline: none;
   cursor: pointer;
+  margin: 4px 0 2px;
+}
+.gn-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  background: var(--foreground, #ededed);
+  border: 1.5px solid var(--popover, var(--card, #161618));
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+.gn-range::-webkit-slider-thumb:hover {
+  transform: scale(1.12);
 }
 .gn-chip-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 5px;
 }
 .gn-input-row {
   display: flex;
@@ -1034,16 +1153,18 @@
 .gn-text-input {
   flex: 1;
   min-width: 0;
-  padding: 5px 8px;
+  padding: 4px 8px;
   border-radius: 6px;
-  border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
-  background: color-mix(in srgb, currentColor 5%, transparent);
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
+  background: color-mix(in srgb, var(--foreground, #fff) 4%, transparent);
   color: inherit;
-  font-size: 12px;
+  font-size: 11px;
   outline: none;
+  transition: border-color 0.14s ease, background 0.14s ease;
 }
 .gn-text-input:focus {
-  border-color: color-mix(in srgb, var(--foreground, #fff) 32%, transparent);
+  border-color: color-mix(in srgb, var(--foreground, #fff) 30%, transparent);
+  background: color-mix(in srgb, var(--foreground, #fff) 6%, transparent);
 }
 .gn-dialogue-list {
   margin-top: 6px;
@@ -1058,9 +1179,11 @@
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-  padding: 4px 2px;
-  border-bottom: 1px solid color-mix(in srgb, currentColor 8%, transparent);
-  font-size: 11.5px;
+  padding: 4px 7px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--border, rgba(255, 255, 255, 0.08)) 70%, transparent);
+  background: color-mix(in srgb, var(--foreground, #fff) 3%, transparent);
+  font-size: 10.5px;
 }
 .gn-dialogue-item span {
   overflow: hidden;
@@ -1068,15 +1191,22 @@
   white-space: nowrap;
 }
 .gn-del-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
   border: 0;
+  border-radius: 5px;
   background: transparent;
-  color: var(--muted-foreground, #94a3b8);
+  color: var(--muted-foreground, #8e8e93);
   cursor: pointer;
-  font-size: 12px;
-  padding: 0 3px;
-  line-height: 1;
+  padding: 0;
+  flex-shrink: 0;
+  transition: background 0.12s ease, color 0.12s ease;
 }
 .gn-del-btn:hover {
+  background: rgba(239, 68, 68, 0.12);
   color: #ef4444;
 }
 .gn-sound-list {
@@ -1090,10 +1220,11 @@
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-  padding: 4px 6px;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--foreground, #fff) 5%, transparent);
-  font-size: 10.5px;
+  padding: 5px 7px;
+  border-radius: 7px;
+  border: 1px solid color-mix(in srgb, var(--border, rgba(255, 255, 255, 0.08)) 75%, transparent);
+  background: color-mix(in srgb, var(--foreground, #fff) 3%, transparent);
+  font-size: 11px;
 }
 .gn-sound-meta {
   min-width: 0;
@@ -1107,7 +1238,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  opacity: 0.72;
+  color: var(--muted-foreground, #8e8e93);
   font-size: 10px;
 }
 .gn-sound-actions {
@@ -1115,6 +1246,102 @@
   align-items: center;
   gap: 3px;
   flex-shrink: 0;
+}
+.gn-chip-icon {
+  padding: 3px 6px;
+}
+.gn-card-box {
+  padding: 9px 10px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--foreground, #fff) 2.8%, transparent);
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.08));
+}
+.gn-kv-sub {
+  margin-top: 3px;
+  font-size: 10.5px;
+  color: var(--muted-foreground, #8e8e93);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.gn-quota-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.gn-quota-badge {
+  font-size: 10px;
+  font-weight: 500;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.1));
+  color: var(--muted-foreground, #8e8e93);
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gn-quota-divider {
+  margin: 7px 0 6px;
+  border-top: 1px solid color-mix(in srgb, var(--border, rgba(255, 255, 255, 0.08)) 80%, transparent);
+}
+.gn-quota-sec-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--muted-foreground, #8e8e93);
+}
+.gn-quota-reset {
+  font-size: 10px;
+  font-weight: 400;
+  color: var(--muted-foreground, #8e8e93);
+  margin-left: 5px;
+}
+.gn-acc-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.08));
+  background: color-mix(in srgb, var(--foreground, #fff) 2%, transparent);
+  color: var(--muted-foreground, #8e8e93);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+.gn-acc-toggle:hover {
+  background: color-mix(in srgb, var(--foreground, #fff) 6%, transparent);
+  color: var(--foreground, #ededed);
+}
+.gn-acc-chevron {
+  display: inline-flex;
+  transition: transform 0.16s ease;
+}
+.gn-acc-toggle.is-open .gn-acc-chevron {
+  transform: rotate(90deg);
+}
+.gn-acc-list {
+  margin-top: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.gn-card-actions-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 10px;
+}
+.gn-card-actions-grid .gn-btn-full {
+  grid-column: 1 / -1;
 }
 .gn-other-accounts {
   margin-top: 7px;
@@ -1128,18 +1355,18 @@
   margin-bottom: 4px;
 }
 .gn-other-acc-card {
-  padding: 5px 6px;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--foreground, #fff) 5%, transparent);
-  margin-bottom: 4px;
-  font-size: 10px;
+  padding: 7px 8px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--foreground, #fff) 2.5%, transparent);
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.08));
+  font-size: 10.5px;
 }
 .gn-other-acc-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-  margin-bottom: 2px;
+  margin-bottom: 3px;
 }
 .gn-other-acc-email {
   min-width: 0;
@@ -1152,8 +1379,9 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
-  line-height: 1.4;
+  gap: 8px;
+  line-height: 1.5;
+  margin-top: 2px;
 }
 .gn-reset-expired {
   color: #10b981;
@@ -1484,9 +1712,16 @@
     function hudSurface() {
       if (typeof document === 'undefined') return 'dark';
       const root = document.documentElement;
-      if (root.matches('.light, [data-theme="light"]')) return 'light';
-      if (root.matches('.dark, [data-theme="dark"]')) return 'dark';
-      return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+      if (root && typeof root.matches === 'function') {
+        if (root.matches('.light, [data-theme="light"]')) return 'light';
+        if (root.matches('.dark, [data-theme="dark"]')) return 'dark';
+      }
+      if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+        try {
+          return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+        } catch {}
+      }
+      return 'dark';
     }
 
     function pctColor(pct, invertForRemaining = false, surface = hudSurface()) {
@@ -1622,6 +1857,7 @@
         customSounds: { press: '', release: '', complete: '', review: '' },
         customSoundNames: { press: '', release: '', complete: '', review: '' },
         avoidSidePane: true,
+        avoidLeftSidebar: true,
         avoidScrollbar: false,
         scrollbarMargin: 16,
         completionEasterEgg: true,
@@ -1674,6 +1910,7 @@
       pokeCombo: 0,
       lastPokeAt: 0,
       wasThinking: false,
+      wasMainThinking: false,
       turnBaseline: null,
       turnEndTimer: null,
       turnBubbleTimer: null,
@@ -1689,6 +1926,7 @@
       curPose: 'idle',
       nativeSidePane: { active: false, left: 0, rightInset: 0, top: 0, bottom: 0, ts: 0 },
       lastSidePaneInset: 0,
+      lastLeftSidebarInset: 0,
       sidePaneResizeTimer: null,
       sidePaneIpcTimer: null,
       sidePaneLastIpcAt: 0,
@@ -1696,6 +1934,7 @@
       chatPaneObservedEl: null,
       overlayActiveSent: false,
       isDraggingPet: false,
+      otherAccountsOpen: false,
       restartState: 'idle', // 'idle' | 'confirm' | 'restarting'
       restartConfirmTimer: null,
       restartError: ''
@@ -2033,6 +2272,7 @@
       hud.modalConvId = nextId;
       hud.modalBreakdown = null;
       hud.wasThinking = false;
+      hud.wasMainThinking = false;
       hud.turnBaseline = null;
       if (hud.turnEndTimer) {
         clearTimeout(hud.turnEndTimer);
@@ -2389,10 +2629,156 @@
         }
       } catch {}
 
-      if (Number.isFinite(bestLeft) && bestLeft < vw - 160 && (!ibRect || bestLeft >= ibRect.right - 24)) {
-        return { active: true, left: Math.round(bestLeft), inset: Math.max(0, Math.round(vw - bestLeft)) };
+      // Signal 4: right-edge hit-test probe (catches file viewer, artifact, diff & overlay drawers without needing specific testids)
+      // Kept separate from Signals 1-3 so non-overlay layout containers can never bypass the ibRect.right Welcome Screen guard.
+      let drawerLeft = Infinity;
+      try {
+        if (inputBox && typeof document.elementFromPoint === 'function') {
+          const probeX = Math.max(10, Math.round(vw - 28));
+          const probeYs = [Math.round(vh * 0.30), Math.round(vh * 0.50), Math.round(vh * 0.68)];
+          const minOverlayLeft = Math.max(260, vw * 0.30);
+          for (const py of probeYs) {
+            if (py <= 40 || py >= vh - 40) continue;
+            const hit = document.elementFromPoint(probeX, py);
+            if (!hit || isOwnHudNode(hit)) continue;
+            if (typeof hit.contains === 'function' && hit.contains(inputBox)) continue;
+            let cur = hit;
+            let bestPanelLeft = Infinity;
+            for (let i = 0; i < 24 && cur && cur !== document.body && cur !== document.documentElement; i++) {
+              if (typeof cur.contains === 'function' && cur.contains(inputBox)) break;
+              const r = cur.getBoundingClientRect();
+              if (
+                r &&
+                r.width >= 200 &&
+                r.width <= vw * 0.72 &&
+                r.height >= Math.max(220, vh * 0.50) &&
+                r.right >= vw - 24 &&
+                r.left >= minOverlayLeft
+              ) {
+                const cs = getComputedStyle(cur);
+                const pos = cs.position;
+                const isOverlayPos = pos === 'fixed' || pos === 'absolute';
+                const bg = String(cs.backgroundColor || '');
+                const hasOpaqueBg = bg && bg !== 'transparent' && !/rgba\([^)]*,\s*0(?:\.0+)?\s*\)/i.test(bg);
+                const hasLeftBorder = parseFloat(cs.borderLeftWidth) >= 0.5 && cs.borderLeftStyle !== 'none';
+                const hasShadow = cs.boxShadow && cs.boxShadow !== 'none';
+                const rightOfInput = !ibRect || r.left >= ibRect.right - 24;
+                const qualifies = rightOfInput
+                  ? (isOverlayPos || hasOpaqueBg || hasLeftBorder || hasShadow)
+                  : (isOverlayPos && hasOpaqueBg && (hasLeftBorder || hasShadow));
+                if (qualifies && r.left < bestPanelLeft) {
+                  bestPanelLeft = r.left;
+                }
+              }
+              cur = cur.parentElement;
+            }
+            if (Number.isFinite(bestPanelLeft) && bestPanelLeft < drawerLeft) {
+              drawerLeft = bestPanelLeft;
+            }
+          }
+        }
+      } catch {}
+
+      const hasPane = Number.isFinite(bestLeft) && bestLeft < vw - 160 && (!ibRect || bestLeft >= ibRect.right - 24);
+      const hasDrawer = Number.isFinite(drawerLeft) && drawerLeft < vw - 160 && drawerLeft >= Math.max(260, vw * 0.30);
+      if (hasPane || hasDrawer) {
+        const finalLeft = Math.min(hasPane ? bestLeft : Infinity, hasDrawer ? drawerLeft : Infinity);
+        return { active: true, left: Math.round(finalLeft), inset: Math.max(0, Math.round(vw - finalLeft)) };
       }
       return { active: false, left: vw, inset: 0 };
+    }
+
+    function detectLeftSidebar(vw, vh) {
+      if (hud.prefs.avoidLeftSidebar === false) {
+        return { active: false, right: 0, inset: 0 };
+      }
+      let bestRight = 0;
+      const inputBox = (() => {
+        try { return findVisibleEl('[data-testid="agent-input-box"]'); } catch { return null; }
+      })();
+      const ibRect = (() => {
+        if (!inputBox) return null;
+        try {
+          const r = inputBox.getBoundingClientRect();
+          return (r && r.width > 40 && r.height > 20) ? r : null;
+        } catch {
+          return null;
+        }
+      })();
+      const maxAllowedRight = Math.min(vw * 0.45, vw - 220, ibRect ? (ibRect.left + 24) : vw);
+
+      // Signal 1: split-pane geometry anchored on agent-input-box's left-hand sibling
+      try {
+        if (inputBox && ibRect) {
+          let child = inputBox;
+          for (let i = 0; i < 16 && child && child.parentElement && child.parentElement !== document.documentElement; i++) {
+            const parent = child.parentElement;
+            const parentRect = parent.getBoundingClientRect();
+            const childRect = child.getBoundingClientRect();
+            if (parentRect && childRect && parentRect.left <= 48 && childRect.left >= 120 && childRect.height >= vh * 0.45) {
+              const siblings = parent.children || [];
+              let foundSibling = false;
+              for (let j = 0; j < siblings.length; j++) {
+                const sib = siblings[j];
+                if (!sib || sib === child || isOwnHudNode(sib)) continue;
+                if (sib.getAttribute && (sib.getAttribute('data-visible') === 'false' || sib.getAttribute('aria-hidden') === 'true')) continue;
+                if (!isSidePaneElVisible(sib)) continue;
+                const sibRect = sib.getBoundingClientRect();
+                if (
+                  sibRect &&
+                  sibRect.left <= 48 &&
+                  sibRect.width >= 120 &&
+                  sibRect.width <= vw * 0.45 &&
+                  sibRect.height >= vh * 0.45 &&
+                  sibRect.right <= childRect.left + 12
+                ) {
+                  const paneEdge = childRect.left >= sibRect.right ? childRect.left : sibRect.right;
+                  if (paneEdge <= maxAllowedRight && paneEdge > bestRight) bestRight = paneEdge;
+                  foundSibling = true;
+                }
+              }
+              if (foundSibling) break;
+            }
+            if (parent === document.body) break;
+            child = parent;
+          }
+        }
+      } catch {}
+
+      // Signal 2: fallback via explicit left-sidebar anchor elements (works on Home / Settings too)
+      if (bestRight < 120) {
+        try {
+          const anchorEl = findVisibleEl('[data-testid="new-conversation-button"], [data-testid="conversation-row-sidebar"], [data-testid="project-group"], aside, nav');
+          if (anchorEl && !isOwnHudNode(anchorEl)) {
+            let cur = anchorEl;
+            for (let i = 0; i < 12 && cur && cur !== document.body && cur !== document.documentElement; i++) {
+              if (inputBox && typeof cur.contains === 'function' && cur.contains(inputBox)) break;
+              const pr = cur.getBoundingClientRect();
+              if (pr && pr.left <= 48 && pr.width >= 120 && pr.width <= vw * 0.42 && pr.height >= vh * 0.55) {
+                if (pr.right <= maxAllowedRight && pr.right > bestRight) bestRight = pr.right;
+              }
+              cur = cur.parentElement;
+            }
+          }
+        } catch {}
+      }
+
+      if (bestRight >= 120 && bestRight <= maxAllowedRight) {
+        const rEdge = Math.round(bestRight);
+        return { active: true, right: rEdge, inset: rEdge };
+      }
+      return { active: false, right: 0, inset: 0 };
+    }
+
+    function getLeftEdgeInset(vwArg, vhArg, sizeArg, leftInfoArg) {
+      const vw = Math.max(200, vwArg || window.innerWidth || 1280);
+      const vh = Math.max(200, vhArg || window.innerHeight || 800);
+      const sz = sizeArg || hud.prefs.size || 112;
+      const leftInfo = leftInfoArg || detectLeftSidebar(vw, vh);
+      if (leftInfo.active) {
+        return Math.min(leftInfo.inset, Math.max(0, vw - sz));
+      }
+      return 0;
     }
 
     function getRightEdgeInset(vwArg, vhArg, sizeArg, sideInfoArg) {
@@ -2407,7 +2793,7 @@
       return scroll;
     }
 
-    function anchorToLeftTop(anchor, size, sideInfoArg) {
+    function anchorToLeftTop(anchor, size, sideInfoArg, leftInfoArg) {
       const vw = Math.max(200, window.innerWidth || 1280);
       const vh = Math.max(200, window.innerHeight || 800);
       const a = anchor || { v: 2, hAnchor: 'right', hDist: 0, vAnchor: 'bottom', vDist: 0 };
@@ -2416,8 +2802,10 @@
       const hDist = Math.min(Math.max(0, Number(a.hDist) || 0), maxLeft);
       const vDist = Math.min(Math.max(0, Number(a.vDist) || 0), maxTop);
       if (a.hAnchor === 'left') {
+        const leftInset = getLeftEdgeInset(vw, vh, size, leftInfoArg);
+        const effLeft = Math.min(Math.max(hDist, leftInset), maxLeft);
         return {
-          left: hDist,
+          left: effLeft,
           top: a.vAnchor === 'top' ? vDist : Math.max(0, vh - size - vDist)
         };
       }
@@ -2428,21 +2816,25 @@
       };
     }
 
-    function updateOrientationClasses(left, top, size, sideInfoArg) {
+    function updateOrientationClasses(left, top, size, sideInfoArg, leftInfoArg) {
       const root = document.getElementById(IDS.petRoot);
       if (!root) return;
       const vw = Math.max(200, window.innerWidth || 1280);
       const vh = Math.max(200, window.innerHeight || 800);
       const sideInfo = sideInfoArg || detectRightSidePane(vw, vh);
+      const leftInfo = leftInfoArg || detectLeftSidebar(vw, vh);
       const cx = left + size / 2;
       const cy = top + size / 2;
       const isDragging = root.classList.contains('is-dragging');
       let isLeft;
       if (!isDragging && sideInfo && sideInfo.active && hud.prefs.anchor && hud.prefs.anchor.hAnchor === 'right' && (left + size) >= 240) {
         isLeft = false;
+      } else if (!isDragging && leftInfo && leftInfo.active && hud.prefs.anchor && hud.prefs.anchor.hAnchor === 'left') {
+        isLeft = true;
       } else {
-        const effVw = (sideInfo && sideInfo.active) ? Math.max(size + 40, sideInfo.left) : vw;
-        isLeft = cx < effVw * 0.5;
+        const chatLeft = (leftInfo && leftInfo.active) ? leftInfo.right : 0;
+        const chatRight = (sideInfo && sideInfo.active) ? Math.max(chatLeft + size + 40, sideInfo.left) : vw;
+        isLeft = cx < (chatLeft + chatRight) * 0.5;
       }
       root.classList.toggle('is-left', isLeft);
       root.classList.toggle('is-top', cy < vh * 0.42);
@@ -2455,17 +2847,19 @@
       const vw = Math.max(200, window.innerWidth || 1280);
       const vh = Math.max(200, window.innerHeight || 800);
       const sideInfo = detectRightSidePane(vw, vh);
+      const leftInfo = detectLeftSidebar(vw, vh);
       const allowOver = Boolean(opts && opts.allowOverSidePane);
+      const minLeft = allowOver ? 0 : getLeftEdgeInset(vw, vh, sz, leftInfo);
       const maxLeft = allowOver
         ? Math.max(0, vw - sz)
-        : Math.max(0, vw - sz - getRightEdgeInset(vw, vh, sz, sideInfo));
-      const clampedL = Math.min(Math.max(0, Math.round(left)), maxLeft);
+        : Math.max(minLeft, vw - sz - getRightEdgeInset(vw, vh, sz, sideInfo));
+      const clampedL = Math.min(Math.max(minLeft, Math.round(left)), maxLeft);
       const clampedT = Math.min(Math.max(0, Math.round(top)), Math.max(0, vh - sz));
       root.style.left = `${clampedL}px`;
       root.style.top = `${clampedT}px`;
       root.style.right = 'auto';
       root.style.bottom = 'auto';
-      updateOrientationClasses(clampedL, clampedT, sz, sideInfo);
+      updateOrientationClasses(clampedL, clampedT, sz, sideInfo, leftInfo);
       return { left: clampedL, top: clampedT };
     }
 
@@ -2482,14 +2876,16 @@
       const vw = Math.max(200, window.innerWidth || 1280);
       const vh = Math.max(200, window.innerHeight || 800);
       const sideInfo = detectRightSidePane(vw, vh);
+      const leftInfo = detectLeftSidebar(vw, vh);
       hud.lastSidePaneInset = sideInfo.inset;
-      const pos = anchorToLeftTop(hud.prefs.anchor, sz, sideInfo);
+      hud.lastLeftSidebarInset = leftInfo.inset;
+      const pos = anchorToLeftTop(hud.prefs.anchor, sz, sideInfo, leftInfo);
       setPetLeftTop(pos.left, pos.top);
     }
 
     function isThinkingNow() {
       const conv = hud.state && hud.state.conv;
-      return detectDomBusy() || Boolean(conv && conv.isThinking);
+      return detectDomBusy() || Boolean(conv && (conv.isThinking || conv.hasActiveChildren || (conv.activeSubagentCount || 0) > 0));
     }
 
     function detectDomProjectName() {
@@ -2810,6 +3206,17 @@
       }, autoSec * 1000);
     }
 
+    function readBucketResetMs(b) {
+      if (!b) return 0;
+      const ms = Number(b.resetMs || b.resetAtMs || 0);
+      if (Number.isFinite(ms) && ms > 0) return ms;
+      if (typeof b.resetTime === 'string' && b.resetTime) {
+        const parsed = Date.parse(b.resetTime);
+        if (Number.isFinite(parsed) && parsed > 0) return parsed;
+      }
+      return 0;
+    }
+
     function captureTurnBaseline() {
       const { conv, activeGrp, fiveH, weekly } = getQuotaMetrics();
       const used5 = fiveH
@@ -2826,10 +3233,15 @@
         convId: hud.activeConvId || (conv && conv.id) || '',
         startedAt: Date.now(),
         totalTokens: conv ? (Number(conv.totalTokens) || 0) : 0,
+        subagentTokens: conv ? (Number(conv.subagentTokens) || 0) : 0,
+        hadActiveChildren: Boolean(conv && (conv.hasActiveChildren || (conv.activeSubagentCount || 0) > 0)),
+        stagePendingShown: false,
         groupKey: (activeGrp && activeGrp.key) || '',
         groupLabel: (activeGrp && activeGrp.label) || 'Gemini',
         quota5hUsed: used5,
-        quotaWeekUsed: usedWeek
+        quotaWeekUsed: usedWeek,
+        reset5hMs: readBucketResetMs(fiveH),
+        resetWeekMs: readBucketResetMs(weekly)
       };
     }
 
@@ -2907,34 +3319,72 @@
               : (typeof mWeekly.remainingPct === 'number' ? Math.round((100 - mWeekly.remainingPct) * 100) / 100 : null))
           : null;
 
-        const delta5h = (base.quota5hUsed !== null && after5Used !== null)
-          ? Math.max(0, Math.round((after5Used - base.quota5hUsed) * 100) / 100)
+        const after5ResetMs = readBucketResetMs(mFiveH);
+        const afterWeekResetMs = readBucketResetMs(mWeekly);
+        const reset5h = Boolean(
+          base.quota5hUsed !== null &&
+          after5Used !== null &&
+          (((base.reset5hMs || 0) > 0 && after5ResetMs > (base.reset5hMs || 0) + 60000) ||
+            after5Used + 0.1 < base.quota5hUsed)
+        );
+        const resetWeek = Boolean(
+          base.quotaWeekUsed !== null &&
+          afterWeekUsed !== null &&
+          (((base.resetWeekMs || 0) > 0 && afterWeekResetMs > (base.resetWeekMs || 0) + 60000) ||
+            afterWeekUsed + 0.1 < base.quotaWeekUsed)
+        );
+        let delta5h = (base.quota5hUsed !== null && after5Used !== null)
+          ? (reset5h
+              ? Math.max(0, Math.round(after5Used * 100) / 100)
+              : Math.max(0, Math.round((after5Used - base.quota5hUsed) * 100) / 100))
           : null;
-        const deltaWeek = (base.quotaWeekUsed !== null && afterWeekUsed !== null)
-          ? Math.max(0, Math.round((afterWeekUsed - base.quotaWeekUsed) * 100) / 100)
+        let deltaWeek = (base.quotaWeekUsed !== null && afterWeekUsed !== null)
+          ? (resetWeek
+              ? Math.max(0, Math.round(afterWeekUsed * 100) / 100)
+              : Math.max(0, Math.round((afterWeekUsed - base.quotaWeekUsed) * 100) / 100))
           : null;
-        const afterTotTok = conv ? (Number(conv.totalTokens) || 0) : base.totalTokens;
-        const deltaTokens = Math.max(0, afterTotTok - (base.totalTokens || 0));
+        const afterMainTok = conv ? (Number(conv.totalTokens) || 0) : base.totalTokens;
+        const afterSubTok = conv ? (Number(conv.subagentTokens) || 0) : (base.subagentTokens || 0);
+        let deltaMainTokens = Math.max(0, afterMainTok - (base.totalTokens || 0));
+        let deltaSubagentTokens = Math.max(0, afterSubTok - (base.subagentTokens || 0));
+        let deltaTokens = deltaMainTokens + deltaSubagentTokens;
+        let concurrentActiveConvs = 1;
+        let hadActiveChildren = Boolean(base.hadActiveChildren);
 
-        if (targetConvId && (delta5h !== null || deltaWeek !== null || deltaTokens > 0)) {
-          ipcRenderer.invoke('neko-hud:record-turn-quota', {
-            convId: targetConvId,
-            delta5h,
-            deltaWeek,
-            deltaTokens,
-            model: matchedGrp ? String(matchedGrp.label || 'Gemini') : 'Gemini',
-            at: Date.now()
-          }).catch(() => {});
+        // Prefer authoritative sidecar record when available and recent (sidecar is the single writer to prompt_quota_log.json)
+        const scLast = conv && conv.lastCompletedTurn;
+        if (
+          scLast &&
+          (!targetConvId || !conv.id || String(conv.id).toLowerCase() === targetConvId) &&
+          Number(scLast.at) >= (Number(base.startedAt) || 0) - 5000 &&
+          Math.abs(Date.now() - Number(scLast.at)) <= 20000
+        ) {
+          if (typeof scLast.delta5h === 'number') delta5h = scLast.delta5h;
+          if (typeof scLast.deltaWeek === 'number') deltaWeek = scLast.deltaWeek;
+          if (typeof scLast.deltaMainTokens === 'number' && scLast.deltaMainTokens >= deltaMainTokens) {
+            deltaMainTokens = scLast.deltaMainTokens;
+          }
+          if (typeof scLast.deltaSubagentTokens === 'number' && scLast.deltaSubagentTokens >= deltaSubagentTokens) {
+            deltaSubagentTokens = scLast.deltaSubagentTokens;
+          }
+          deltaTokens = Math.max(deltaMainTokens + deltaSubagentTokens, Number(scLast.deltaTokens) || 0);
+          concurrentActiveConvs = Math.max(1, Number(scLast.concurrentActiveConvs) || 1);
+          hadActiveChildren = Boolean(hadActiveChildren || scLast.hadActiveChildren);
         }
 
         if (hud.prefs.turnCostBubble !== false) {
           showTurnCompletionBubble({
+            isStagePending: false,
             groupShort: matchedGrp ? String(matchedGrp.label || 'Gemini').replace(/\s*models?\s*/gi, '').trim() : 'Gemini',
             delta5h,
             deltaWeek,
             rem5h: mFiveH && typeof mFiveH.remainingPct === 'number' ? mFiveH.remainingPct : null,
             remWeek: mWeekly && typeof mWeekly.remainingPct === 'number' ? mWeekly.remainingPct : null,
             deltaTokens,
+            deltaMainTokens,
+            deltaSubagentTokens,
+            hadActiveChildren,
+            concurrentActiveConvs,
             ctxPct: conv && conv.contextPct !== null && conv.contextPct !== undefined ? conv.contextPct : null
           });
         }
@@ -2942,19 +3392,58 @@
     }
 
     function syncThinkingTransition() {
+      const conv = hud.state && hud.state.conv;
       const thinking = isThinkingNow();
+      const hasActiveChildren = Boolean(conv && (conv.hasActiveChildren || (conv.activeSubagentCount || 0) > 0));
+      const mainThinking = detectDomBusy() || Boolean(conv && conv.isMainThinking);
       const curConvId = detectActiveConvId();
+      const hasMatchingBase = Boolean(hud.turnBaseline && (hud.turnBaseline.convId || '') === (curConvId || ''));
+      const shouldShowStagePending = Boolean(
+        hasActiveChildren &&
+        !mainThinking &&
+        hasMatchingBase &&
+        (hud.wasMainThinking || (!hud.turnBaseline.stagePendingShown && hud.bubbleStage === 0))
+      );
       if (!hud.wasThinking && thinking) {
         if (hud.turnEndTimer) {
           clearTimeout(hud.turnEndTimer);
           hud.turnEndTimer = null;
         }
-        if (!hud.turnBaseline || (hud.turnBaseline.convId || '') !== (curConvId || '')) {
+        if (hud.bubbleStage === 3) {
+          clearTurnBubbleTimer();
+          hud.bubbleStage = 0;
+          hud.turnSummary = null;
+          renderThoughtBubbleContent(false);
+        }
+        if (!hasMatchingBase) {
           captureTurnBaseline();
+        }
+      } else if (shouldShowStagePending) {
+        hud.turnBaseline.hadActiveChildren = true;
+        if (hud.prefs.turnCostBubble !== false && !hud.activeReview) {
+          hud.turnBaseline.stagePendingShown = true;
+          const { activeGrp, fiveH, weekly } = getQuotaMetrics();
+          const deltaMainTokens = Math.max(0, (conv ? (Number(conv.totalTokens) || 0) : hud.turnBaseline.totalTokens) - (hud.turnBaseline.totalTokens || 0));
+          const deltaSubagentTokens = Math.max(0, (conv ? (Number(conv.subagentTokens) || 0) : (hud.turnBaseline.subagentTokens || 0)) - (hud.turnBaseline.subagentTokens || 0));
+          const activeCount = Number(conv && conv.activeSubagentCount) || 1;
+          showTurnCompletionBubble({
+            isStagePending: true,
+            activeSubagentCount: activeCount,
+            groupShort: activeGrp ? String(activeGrp.label || 'Gemini').replace(/\s*models?\s*/gi, '').trim() : 'Gemini',
+            delta5h: null,
+            deltaWeek: null,
+            rem5h: fiveH && typeof fiveH.remainingPct === 'number' ? fiveH.remainingPct : null,
+            remWeek: weekly && typeof weekly.remainingPct === 'number' ? weekly.remainingPct : null,
+            deltaTokens: deltaMainTokens + deltaSubagentTokens,
+            deltaMainTokens,
+            deltaSubagentTokens,
+            ctxPct: conv && conv.contextPct !== null && conv.contextPct !== undefined ? conv.contextPct : null
+          });
         }
       } else if (hud.wasThinking && !thinking) {
         if (hud.activeReview && (!hud.activeReview.convId || hud.activeReview.convId === curConvId)) {
           hud.wasThinking = false;
+          hud.wasMainThinking = mainThinking;
           return;
         }
         if (hud.prefs.completionEasterEgg !== false) {
@@ -2964,6 +3453,7 @@
         scheduleTurnCompletionSummary();
       }
       hud.wasThinking = thinking;
+      hud.wasMainThinking = mainThinking;
     }
 
     function triggerCelebrate(ms = 2200) {
@@ -3131,6 +3621,24 @@
         }
         if (hud.bubbleStage === 3 && hud.turnSummary) {
           const ts = hud.turnSummary;
+          if (ts.isStagePending) {
+            const subCnt = Number(ts.activeSubagentCount) || 1;
+            const tokLine = ts.deltaTokens > 0
+              ? (ts.deltaSubagentTokens > 0
+                  ? `已产生 +${fmtTok(ts.deltaTokens)} tok（主 ${fmtTok(ts.deltaMainTokens)} + 子 ${fmtTok(ts.deltaSubagentTokens)}）`
+                  : `主回复已用 +${fmtTok(ts.deltaTokens)} tok`)
+              : '主回复已结束，等待子代理完成';
+            const remParts = [];
+            if (ts.rem5h !== null) remParts.push(`5h 剩 ${ts.rem5h}%`);
+            if (ts.remWeek !== null) remParts.push(`周剩 ${ts.remWeek}%`);
+            return `
+              <div class="gn-th-label">阶段完成 · ${esc(ts.groupShort)}</div>
+              <div class="gn-th-hero" style="color:#b45309;">等待 ${esc(subCnt)} 个子代理</div>
+              <div class="gn-th-sub">${esc(tokLine)}</div>
+              ${remParts.length ? `<div class="gn-th-sub">${esc(remParts.join(' · '))}</div>` : ''}
+              <div class="gn-th-hint">全部完成后将播报本轮总消耗</div>
+            `;
+          }
           let heroText = '额度 <0.1%';
           let heroCol = '#047857';
           if (typeof ts.delta5h === 'number' && ts.delta5h > 0) {
@@ -3144,8 +3652,17 @@
           if (ts.rem5h !== null) remParts.push(`5h 剩 ${ts.rem5h}%`);
           if (ts.remWeek !== null) remParts.push(`周剩 ${ts.remWeek}%`);
           const tokParts = [];
-          if (ts.deltaTokens > 0) tokParts.push(`本轮 +${fmtTok(ts.deltaTokens)} tok`);
+          if (ts.deltaTokens > 0) {
+            if (ts.deltaSubagentTokens > 0) {
+              tokParts.push(`本轮 +${fmtTok(ts.deltaTokens)} tok（主 ${fmtTok(ts.deltaMainTokens)} + 子 ${fmtTok(ts.deltaSubagentTokens)}）`);
+            } else {
+              tokParts.push(`本轮 +${fmtTok(ts.deltaTokens)} tok`);
+            }
+          }
           if (ts.ctxPct !== null) tokParts.push(`上下文 ${ts.ctxPct}%`);
+          const sharedNote = Number(ts.concurrentActiveConvs) > 1
+            ? `多会话并发(${ts.concurrentActiveConvs}) · 池共享`
+            : '';
           const rawTurnSec = Number(hud.prefs.turnCostAutoHideSec);
           const turnSec = Number.isFinite(rawTurnSec) ? (rawTurnSec <= 0 ? 0 : Math.min(60, Math.round(rawTurnSec))) : 10;
           const turnHint = turnSec <= 0 ? '手动点击关闭' : `${turnSec}秒后自动关闭 · 点击关闭`;
@@ -3154,6 +3671,7 @@
             <div class="gn-th-hero" style="color:${heroCol};">${esc(heroText)}</div>
             ${remParts.length ? `<div class="gn-th-sub">${esc(remParts.join(' · '))}</div>` : ''}
             ${tokParts.length ? `<div class="gn-th-sub">${esc(tokParts.join(' · '))}</div>` : ''}
+            ${sharedNote ? `<div class="gn-th-sub" style="opacity:0.78;">${esc(sharedNote)}</div>` : ''}
             <div class="gn-th-hint">${esc(turnHint)}</div>
           `;
         }
@@ -3327,13 +3845,13 @@
       const groups = (quota && Array.isArray(quota.groups)) ? quota.groups : [];
       const pose = computePetPose();
       const poseInfo = pose === 'wait'
-        ? { cls: 'is-wait', txt: '请求主人确认中…' }
+        ? { cls: 'is-wait', txt: '确认中' }
         : (pose === 'eat'
-            ? { cls: 'is-eat', txt: '吃大米思考中…' }
+            ? { cls: 'is-eat', txt: '思考中' }
             : (pose === 'xd'
-                ? { cls: 'is-xd', txt: '被戳啦 ><' }
+                ? { cls: 'is-xd', txt: '被戳啦' }
                 : (pose === 'grin'
-                    ? { cls: 'is-grin', txt: '呲牙得意中' }
+                    ? { cls: 'is-grin', txt: '得意中' }
                     : { cls: '', txt: '待机中' })));
 
       const ctxTok = conv ? (conv.contextTokens || 0) : 0;
@@ -3345,7 +3863,41 @@
         : [];
       const hitStr = conv && conv.cacheHitPct !== null && conv.cacheHitPct !== undefined ? `${conv.cacheHitPct}%` : '—';
 
-      let quotaHtml = '<div style="font-size:11px;opacity:.65;">正在同步额度数据…</div>';
+      const formatGroupLabel = (raw) => String(raw || 'Quota')
+        .replace(/\s*models?\s*/gi, '')
+        .replace(/\s+and\s+/gi, ' / ')
+        .trim();
+
+      const resolveWindowKind = (b) => {
+        if (!b) return '';
+        if (b.windowKind === '5h' || b.windowLabel === '5-hour' || b.windowLabel === '5 小时') return '5h';
+        if (b.windowKind === 'weekly' || b.windowLabel === 'Weekly' || b.windowLabel === '每周') return 'weekly';
+        return '';
+      };
+
+      const ctxTooltip = conv
+        ? srvGroups.map((g) => `${g.name.replace('System Prompt', '系统').replace('Chat Messages', '对话').replace('Tools', '工具')}: ${fmtTok(g.numTokens)}`).join(' · ')
+        : '';
+      const totalTooltip = conv
+        ? [
+            `新输入 ${fmtTok(conv.inputTokens)}`,
+            `缓存读 ${fmtTok(conv.cacheReadTokens)}`,
+            `输出 ${fmtTok(conv.outputTokens)}`,
+            `${conv.steps || 0} 步`,
+            conv.ttftMs > 0 ? `TTFT ${(conv.ttftMs / 1000).toFixed(1)}s` : '',
+            conv.effectiveTokPerSec > 0 ? `综合 ${conv.effectiveTokPerSec} tok/s` : ''
+          ].filter(Boolean).join(' · ')
+        : '';
+      const hitTooltip = conv
+        ? [
+            conv.activeCacheHitPct != null ? `当前窗口 ${conv.activeCacheHitPct}%` : '',
+            conv.latestCacheHitPct != null ? `最近一步 ${conv.latestCacheHitPct}%` : '',
+            conv.cumulativeCacheHitPct != null ? `全程 ${conv.cumulativeCacheHitPct}%` : '',
+            conv.modelLabel || ''
+          ].filter(Boolean).join(' · ')
+        : '';
+
+      let quotaHtml = '<div class="gn-card-box" style="font-size:11px;color:var(--muted-foreground,#8e8e93);">正在同步额度…</div>';
       if (groups.length > 0) {
         const activeModel = (conv && conv.modelLabel) || '';
         const sorted = [...groups].sort((a, b) => {
@@ -3353,159 +3905,172 @@
           const bMatch = activeModel && /claude|gpt/i.test(activeModel) ? /claude/i.test(b.label) : /gemini/i.test(b.label) && !/argon/i.test(b.label);
           return (bMatch ? 1 : 0) - (aMatch ? 1 : 0);
         });
-        quotaHtml = sorted.map((g, idx) => {
-          const shortLbl = String(g.label || '额度').replace(/\s*models?\s*/gi, '').trim();
-          const buckets = Array.isArray(g.buckets) ? g.buckets : [];
-          if (idx === 0) {
-            return `
-              <div style="margin-bottom:6px;">
-                <div style="font-size:11px;font-weight:700;margin-bottom:4px;display:flex;justify-content:space-between;gap:6px;">
-                  <span>${esc(shortLbl)}</span>
-                  ${planName ? `<span style="font-size:10px;opacity:.7;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(activeEmail)}">${esc(planName)}</span>` : (activeEmail ? `<span style="font-size:10px;opacity:.65;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(activeEmail)}">${esc(activeEmail)}</span>` : '')}
-                </div>
-                ${buckets.map((b) => {
-                  const rem = typeof b.remainingPct === 'number' ? b.remainingPct : 0;
-                  const col = pctColor(rem, true);
-                  const reset = fmtResetCountdown(b.resetMs || b.resetAtIso || b.resetAtMs);
-                  const winText = b.windowLabel === '5-hour'
-                    ? '5h 额度'
-                    : (b.windowLabel === 'Weekly' ? '周额度' : (b.windowLabel || 'Quota'));
-                  return `
-                    <div class="gn-bar-row" style="margin-bottom:4px;">
-                      <div class="gn-bar-meta">
-                        <span>${esc(winText)}</span>
-                        <span class="gn-mono" style="color:${col};font-weight:700;">剩 ${rem}%${reset ? ` · ${esc(reset)}` : ''}</span>
-                      </div>
-                      <div class="gn-bar-track"><div class="gn-bar-fill" style="width:${Math.max(2, rem)}%;background:${col};"></div></div>
-                    </div>`;
-                }).join('')}
-              </div>`;
-          }
-          const summaryBits = buckets.map((b) => {
-            const rem = typeof b.remainingPct === 'number' ? b.remainingPct : 0;
-            const col = pctColor(rem, true);
-            const shortWin = b.windowLabel === '5-hour' ? '5h' : (b.windowLabel === 'Weekly' ? '周' : b.windowLabel);
-            return `<span class="gn-mono" style="color:${col};">${esc(shortWin)} ${rem}%</span>`;
-          }).join(' · ');
+        const primary = sorted[0];
+        const secondary = sorted.slice(1);
+        const primaryShortLbl = formatGroupLabel(primary.label);
+        const primaryBuckets = Array.isArray(primary.buckets) ? primary.buckets : [];
+        const badgeText = planName || activeEmail;
+
+        const primaryBarsHtml = primaryBuckets.map((b) => {
+          const rem = typeof b.remainingPct === 'number' ? b.remainingPct : 0;
+          const col = pctColor(rem, true);
+          const resetSrc = b.resetMs || b.resetAtIso || b.resetAtMs;
+          const resetCompact = fmtResetCompact(resetSrc);
+          const resetFull = fmtResetCountdown(resetSrc);
+          const wk = resolveWindowKind(b);
+          const winText = wk === '5h' ? '5h 额度' : (wk === 'weekly' ? '周额度' : (b.windowLabel || 'Quota'));
           return `
-            <div style="display:flex;justify-content:space-between;align-items:center;font-size:10.5px;padding:2px 0;opacity:.88;">
-              <span>${esc(shortLbl)}</span>
-              <span>${summaryBits || '—'}</span>
+            <div class="gn-bar-row" style="margin-bottom:6px;" title="${esc(resetFull || winText)}">
+              <div class="gn-bar-meta">
+                <span style="color:var(--muted-foreground,#8e8e93);">${esc(winText)}</span>
+                <span><span class="gn-mono" style="color:${col};font-weight:600;">${rem}%</span>${resetCompact ? `<span class="gn-quota-reset gn-mono">${esc(resetCompact)}</span>` : ''}</span>
+              </div>
+              <div class="gn-bar-track"><div class="gn-bar-fill" style="width:${Math.max(2, rem)}%;background:${col};"></div></div>
             </div>`;
         }).join('');
+
+        const secondaryRowsHtml = secondary.length > 0 ? `
+          <div class="gn-quota-divider"></div>
+          ${secondary.map((g) => {
+            const lbl = formatGroupLabel(g.label);
+            const buckets = Array.isArray(g.buckets) ? g.buckets : [];
+            const summaryBits = buckets.map((b) => {
+              const rem = typeof b.remainingPct === 'number' ? b.remainingPct : 0;
+              const col = pctColor(rem, true);
+              const wk = resolveWindowKind(b);
+              const shortWin = wk === '5h' ? '5h' : (wk === 'weekly' ? '周' : (b.windowLabel || ''));
+              return `<span>${esc(shortWin)} <span class="gn-mono" style="color:${col};font-weight:500;">${rem}%</span></span>`;
+            }).join(' · ');
+            return `
+              <div class="gn-quota-sec-row">
+                <span>${esc(lbl)}</span>
+                <span class="gn-mono">${summaryBits || '—'}</span>
+              </div>`;
+          }).join('')}
+        ` : '';
+
+        quotaHtml = `
+          <div class="gn-card-box">
+            <div class="gn-quota-head">
+              <span class="gn-ico-label" style="font-size:11px;font-weight:600;">${gnIcon('zap', 12)}<span>${esc(primaryShortLbl || '模型额度')}</span></span>
+              ${badgeText ? `<span class="gn-quota-badge" title="${esc(activeEmail || badgeText)}">${esc(badgeText)}</span>` : ''}
+            </div>
+            ${primaryBarsHtml}
+            ${secondaryRowsHtml}
+          </div>`;
       }
 
-      const html = `
-        <div class="gn-card-head">
-          <div class="gn-card-title">
-            <span class="gn-ico-label">${gnIcon('sparkles', 13)}<span>Gemini 猫娘</span></span>
-            <span class="gn-state-tag ${poseInfo.cls}">${poseInfo.txt}</span>
-          </div>
-          <div style="display:flex;align-items:center;gap:6px;min-width:0;">
-            <span class="gn-mono" style="font-size:11px;opacity:.75;max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc((conv && conv.modelLabel) || '待命')}</span>
-            <button type="button" class="gn-chip" data-gn-pet="close-panel" title="关闭" style="padding:1px 6px;">×</button>
-          </div>
-        </div>
-
-        <div class="gn-card-sec">
-          <div class="gn-card-sec-title">
-            <span class="gn-ico-label">${gnIcon('layers', 13)}<span>上下文长度</span></span>
-            <span class="gn-mono" style="color:${conv ? ctxCol : 'inherit'};font-weight:700;">
-              ${conv ? `${fmtTok(ctxTok)} / ${ctxMax ? fmtTok(ctxMax) : '?'} (${ctxPct}%)` : '暂无活跃对话'}
-            </span>
-          </div>
-          <div class="gn-bar-track" style="height:4px;">
-            <div class="gn-bar-fill" style="width:${conv ? Math.max(2, ctxPct) : 0}%;background:${ctxCol};"></div>
-          </div>
-          ${conv ? `
-            <div class="gn-sub-breakdown">
-              ${srvGroups.slice(0, 3).map((g) => `<span>${esc(g.name.replace('System Prompt', '系统').replace('Chat Messages', '对话').replace('Tools', '工具'))}: ${fmtTok(g.numTokens)}</span>`).join('')}
-              ${conv.compactions > 0 ? `<span style="color:#f59e0b;font-weight:600;">压缩 ${conv.compactions}次</span>` : ''}
-            </div>
-          ` : ''}
-        </div>
-
-        <div class="gn-card-sec">
-          <div class="gn-card-sec-title">
-            <span class="gn-ico-label">${gnIcon('bar-chart-3', 13)}<span>本对话已使用 Token</span></span>
-            <span class="gn-mono" title="${conv ? esc([conv.ttftMs > 0 ? `TTFT ${(conv.ttftMs / 1000).toFixed(1)}s` : '', conv.effectiveTokPerSec > 0 ? `含首字综合 ${conv.effectiveTokPerSec} tok/s` : ''].filter(Boolean).join(' · ')) : ''}">${conv ? `${conv.rounds || 0}轮 ${conv.steps || 0}步${conv.tokPerSec > 0 ? ` · ${conv.tokPerSec} tok/s` : ''}` : '新对话'}</span>
-          </div>
-          ${conv ? `
-            <div class="gn-kv-grid">
-              <div class="gn-kv">
-                <div class="gn-kv-k">累计总 Token</div>
-                <div class="gn-kv-v gn-mono">${fmtTok(conv.totalTokens)} tok</div>
-              </div>
-              <div class="gn-kv" title="${esc([conv.activeCacheHitPct != null ? `当前窗口 ${conv.activeCacheHitPct}%` : '', conv.latestCacheHitPct != null ? `最近一步 ${conv.latestCacheHitPct}%` : '', conv.cumulativeCacheHitPct != null ? `全程 ${conv.cumulativeCacheHitPct}%` : ''].filter(Boolean).join(' · '))}">
-                <div class="gn-kv-k">缓存命中率</div>
-                <div class="gn-kv-v gn-mono" style="color:color-mix(in srgb,#0284c7 72%,currentColor);">${hitStr}${(conv.latestCacheHitPct != null && Math.abs(conv.latestCacheHitPct - (conv.cacheHitPct ?? 0)) >= 2) ? `<span style="font-size:9.5px;font-weight:400;color:var(--muted-foreground,#8e8e93);margin-left:4px;">最新 ${conv.latestCacheHitPct}%</span>` : ''}</div>
-              </div>
-            </div>
-            <div class="gn-sub-breakdown gn-mono">
-              <span>新输入 ${fmtTok(conv.inputTokens)}</span>
-              <span>· 缓存读 ${fmtTok(conv.cacheReadTokens)}</span>
-              <span>· 输出 ${fmtTok(conv.outputTokens)}</span>
-            </div>
-          ` : '<div style="font-size:11px;opacity:.65;">开始对话后实时统计 Token 用量</div>'}
-        </div>
-
-        <div class="gn-card-sec">
-          <div class="gn-card-sec-title">
-            <span class="gn-ico-label">${gnIcon('zap', 13)}<span>模型剩余额度</span></span>
-            <span style="font-size:11px;opacity:.65;">已被戳 ${hud.prefs.patCount || 0} 次</span>
-          </div>
-          ${quotaHtml}
-          ${otherAccounts.length > 0 ? `
-            <div class="gn-other-accounts">
-              <div class="gn-other-accounts-title gn-ico-label">${gnIcon('users', 13)}<span>已记住的其他账号 (${otherAccounts.length})</span></div>
+      const otherAccountsHtml = otherAccounts.length > 0 ? `
+        <div class="gn-card-sec" style="margin-top:8px;padding-top:0;border-top:0;">
+          <button type="button" class="gn-acc-toggle ${hud.otherAccountsOpen ? 'is-open' : ''}" data-gn-pet="toggle-other-accounts">
+            <span class="gn-ico-label">${gnIcon('users', 12)}<span>其他账号 (${otherAccounts.length})</span></span>
+            <span class="gn-acc-chevron">${gnIcon('chevron-right', 12)}</span>
+          </button>
+          ${hud.otherAccountsOpen ? `
+            <div class="gn-acc-list">
               ${otherAccounts.map((acc) => {
                 const ago = fmtRelativeAgo(acc.updatedAtMs);
                 const accGroups = Array.isArray(acc.groups) ? acc.groups : [];
                 return `
                   <div class="gn-other-acc-card">
                     <div class="gn-other-acc-head">
-                      <span class="gn-other-acc-email" title="${esc(acc.email)}${acc.planName ? ' · ' + esc(acc.planName) : ''}">${esc(acc.email)}</span>
+                      <span class="gn-other-acc-email" title="${esc(acc.email)}${acc.planName ? ' · ' + esc(acc.planName) : ''}${ago ? ' · ' + esc(ago) : ''}">${esc(acc.email)}</span>
                       <span style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
-                        ${acc.planName ? `<span style="font-size:9.5px;opacity:.65;">${esc(acc.planName)}</span>` : ''}
-                        ${ago ? `<span style="font-size:9.5px;opacity:.55;">${esc(ago)}</span>` : ''}
-                        <button type="button" class="gn-del-btn" data-gn-forget-account="${esc(acc.email)}" title="移除此账号记录">×</button>
+                        ${acc.planName ? `<span class="gn-quota-badge" style="font-size:9.5px;padding:0 5px;">${esc(acc.planName)}</span>` : ''}
+                        <button type="button" class="gn-del-btn" data-gn-forget-account="${esc(acc.email)}" title="移除此账号记录" aria-label="移除此账号记录">${gnIcon('close', 12)}</button>
                       </span>
                     </div>
                     ${accGroups.map((g) => {
-                      const shortLbl = String(g.label || 'Quota').replace(/\s*models?\s*/gi, '').trim();
+                      const shortLbl = formatGroupLabel(g.label);
                       const buckets = Array.isArray(g.buckets) ? g.buckets : [];
-                      return buckets.map((b) => {
+                      const tips = [];
+                      const parts = buckets.map((b) => {
                         const rem = typeof b.remainingPct === 'number' ? b.remainingPct : null;
                         if (rem === null) return '';
-                        const winShort = b.windowKind === '5h' || b.windowLabel === '5-hour'
-                          ? '5h'
-                          : (b.windowKind === 'weekly' || b.windowLabel === 'Weekly' ? '周' : (b.windowLabel || ''));
-                        const st = fmtAccountResetStatus(b.resetMs || b.resetAtMs || b.resetAtIso);
-                        const col = st.expired ? '#10b981' : pctColor(rem, true);
-                        return `
-                          <div class="gn-other-acc-row">
-                            <span style="opacity:.82;white-space:nowrap;">${esc(shortLbl)} ${esc(winShort)}</span>
-                            <span class="gn-mono" style="color:${col};text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
-                              剩 ${rem}%${st.text ? ` · <span class="${st.expired ? 'gn-reset-expired' : ''}">${esc(st.text)}</span>` : ''}
-                            </span>
-                          </div>`;
-                      }).join('');
+                        const wk = resolveWindowKind(b);
+                        const winShort = wk === '5h' ? '5h' : (wk === 'weekly' ? '周' : (b.windowLabel || ''));
+                        const resetSrc = b.resetMs || b.resetAtMs || b.resetAtIso;
+                        const st = fmtAccountResetStatus(resetSrc);
+                        const compact = st.expired ? '待同步' : fmtResetCompact(resetSrc);
+                        if (st.text) tips.push(`${shortLbl} ${winShort}: ${st.text}`);
+                        const col = st.expired ? pctColor(100, true) : pctColor(rem, true);
+                        const tagHtml = compact ? ` <span style="color:var(--muted-foreground,#8e8e93);">(${esc(compact)})</span>` : '';
+                        return `<span>${esc(winShort)} <span class="gn-mono" style="color:${col};font-weight:600;">${rem}%</span>${tagHtml}</span>`;
+                      }).filter(Boolean);
+                      if (parts.length === 0) return '';
+                      return `
+                        <div class="gn-other-acc-row" title="${esc(tips.join(' | '))}">
+                          <span style="color:var(--muted-foreground,#8e8e93);white-space:nowrap;">${esc(shortLbl)}</span>
+                          <span class="gn-mono" style="text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${parts.join(' · ')}</span>
+                        </div>`;
                     }).join('')}
                   </div>`;
               }).join('')}
             </div>
           ` : ''}
         </div>
+      ` : '';
 
-        <div class="gn-card-actions">
-          <button type="button" class="gn-btn gn-btn-primary" data-gn-pet="open-observer">${gnIcon('search', 13)}<span>上下文观察窗口</span></button>
-          <button type="button" class="gn-btn" data-gn-pet="refresh">${gnIcon('refresh-cw', 13)}<span>刷新</span></button>
+      const rm = getRestartButtonMeta();
+      const html = `
+        <div class="gn-card-head">
+          <div class="gn-card-title">
+            <span class="gn-ico-label" title="已被戳 ${hud.prefs.patCount || 0} 次">${gnIcon('sparkles', 13)}<span>Gemini 猫娘</span></span>
+            <span class="gn-state-tag ${poseInfo.cls}">${poseInfo.txt}</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:2px;flex-shrink:0;">
+            <button type="button" class="gn-icon-btn" data-gn-pet="refresh" title="刷新">${gnIcon('refresh-cw', 13)}</button>
+            <button type="button" class="gn-icon-btn" data-gn-pet="close-panel" title="关闭">${gnIcon('close', 13)}</button>
+          </div>
+        </div>
+
+        <div class="gn-card-sec" style="margin-top:9px;padding-top:0;border-top:0;">
+          <div class="gn-card-box" title="${esc(ctxTooltip)}">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
+              <span class="gn-ico-label" style="font-size:11px;color:var(--muted-foreground,#8e8e93);">
+                ${gnIcon('layers', 12)}<span>上下文</span>
+                ${conv && conv.compactions > 0 ? `<span class="gn-compact-pill" style="margin-left:2px;font-size:9.5px;padding:0 5px;border-radius:999px;background:rgba(245,158,11,0.16);color:#f59e0b;font-weight:600;">压缩 ${conv.compactions}次</span>` : ''}
+              </span>
+              ${conv
+                ? `<span class="gn-mono" style="font-size:11px;"><span style="color:var(--muted-foreground,#8e8e93);">${fmtTok(ctxTok)} / ${ctxMax ? fmtTok(ctxMax) : '?'}</span> <span style="color:${ctxCol};font-weight:600;margin-left:3px;">${ctxPct}%</span></span>`
+                : `<span style="font-size:11px;color:var(--muted-foreground,#8e8e93);">暂无活跃对话</span>`}
+            </div>
+            <div class="gn-bar-track" style="height:4px;">
+              <div class="gn-bar-fill" style="width:${conv ? Math.max(2, ctxPct) : 0}%;background:${ctxCol};"></div>
+            </div>
+          </div>
+        </div>
+
+        ${conv ? `
+          <div class="gn-card-sec" style="margin-top:8px;padding-top:0;border-top:0;">
+            <div class="gn-card-box">
+              <div class="gn-kv-grid">
+                <div class="gn-kv" title="${esc(totalTooltip)}">
+                  <div class="gn-kv-k">总用量</div>
+                  <div class="gn-kv-v gn-mono">${fmtTok(conv.totalTokens)}</div>
+                  <div class="gn-kv-sub gn-mono">${conv.rounds || 0}轮${conv.tokPerSec > 0 ? ` · ${Math.round(conv.tokPerSec)} tok/s` : ''}</div>
+                </div>
+                <div class="gn-kv" title="${esc(hitTooltip)}">
+                  <div class="gn-kv-k">缓存命中</div>
+                  <div class="gn-kv-v gn-mono" style="color:color-mix(in srgb,#0284c7 72%,currentColor);">${hitStr}</div>
+                  <div class="gn-kv-sub">${esc(conv.modelLabel || '—')}</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        ` : ''}
+
+        <div class="gn-card-sec" style="margin-top:8px;padding-top:0;border-top:0;">
+          ${quotaHtml}
+        </div>
+
+        ${otherAccountsHtml}
+
+        <div class="gn-card-actions-grid">
+          <button type="button" class="gn-btn gn-btn-primary gn-btn-full" data-gn-pet="open-observer">${gnIcon('search', 13)}<span>上下文观察窗口</span></button>
+          <button type="button" class="gn-btn" data-gn-pet="open-daily-tokens">${gnIcon('calendar', 13)}<span>每日统计</span></button>
           <button type="button" class="gn-btn" data-gn-pet="open-settings">${gnIcon('settings', 13)}<span>挂件设置</span></button>
-          ${(() => {
-            const rm = getRestartButtonMeta();
-            return `<button type="button" class="gn-btn ${rm.cls}" data-gn-pet="restart-app" ${rm.disabled ? 'disabled' : ''} title="${esc(rm.title)}">${renderRestartButtonInner(rm)}</button>`;
-          })()}
-          <button type="button" class="gn-btn" style="flex:0 0 100%;width:100%;" data-gn-pet="open-daily-tokens">${gnIcon('calendar', 13)}<span>每日 Token 统计</span></button>
+          <button type="button" class="gn-btn gn-btn-full ${rm.cls}" data-gn-pet="restart-app" ${rm.disabled ? 'disabled' : ''} title="${esc(rm.title)}">${renderRestartButtonInner(rm)}</button>
         </div>
         ${hud.restartError ? `<div class="gn-ico-label" style="margin-top:6px;font-size:11px;color:color-mix(in srgb,#e11d48 75%,currentColor);line-height:1.35;align-items:flex-start;">${gnIcon('alert-triangle', 12)}<span>${esc(hud.restartError)}</span></div>` : ''}
       `;
@@ -3773,7 +4338,7 @@
         </div>
 
         <div class="gn-card-actions" style="margin-top:auto;padding-top:10px;">
-          <button type="button" class="gn-btn" style="flex:0 0 100%;width:100%;" data-gn-pet="back-card">← 返回</button>
+          <button type="button" class="gn-btn" style="flex:0 0 100%;width:100%;" data-gn-pet="back-card">${gnIcon('arrow-left', 12)}<span>返回</span></button>
         </div>
       `;
     }
@@ -3814,6 +4379,9 @@
       const hasCustomFrame = Boolean(cf.idle || cf.eat || cf.xd || cf.grin || cf.wait);
       const curSkin = hud.prefs.skin === 'heterochromia' ? 'heterochromia' : 'purple';
 
+      const renderSwitch = (act, checked, label) =>
+        `<button type="button" role="switch" aria-checked="${checked ? 'true' : 'false'}" aria-label="${esc(label)}" class="gn-switch ${checked ? 'is-active' : ''}" data-gn-pet="${act}"></button>`;
+
       panel.style.minHeight = '';
       panel.style.display = '';
       panel.style.flexDirection = '';
@@ -3827,229 +4395,279 @@
           </div>
           <button type="button" class="gn-icon-btn" data-gn-pet="close-panel" title="关闭">${gnIcon('close', 13)}</button>
         </div>
-        ${hud.settingsNotice ? `<div style="margin:6px 0 2px;padding:5px 8px;border-radius:6px;background:rgba(245,158,11,.14);border:1px solid rgba(245,158,11,.38);color:#f59e0b;font-size:10.5px;line-height:1.35;">${esc(hud.settingsNotice)}</div>` : ''}
+        ${hud.settingsNotice ? `<div class="gn-set-notice">${gnIcon('alert-triangle', 12)}<span>${esc(hud.settingsNotice)}</span></div>` : ''}
 
-        <div class="gn-set-row" style="border-top:0;padding-top:4px;">
-          <div class="gn-set-label"><span class="gn-ico-label">${gnIcon('maximize-2', 12)}<span>挂件大小</span></span><span class="gn-mono" data-gn-val="size">${curSize}px</span></div>
-          <input type="range" class="gn-range" min="64" max="180" step="2" value="${curSize}" data-gn-range="size" />
-        </div>
-
-        <div class="gn-set-row">
-          <div class="gn-set-label"><span class="gn-ico-label">${gnIcon('message-circle', 12)}<span>气泡大小</span></span><span class="gn-mono" data-gn-val="bubbleScale">${curBubblePct}% (${Math.round(222 * curBubbleScale)}×${Math.round(152 * curBubbleScale)})</span></div>
-          <div class="gn-chip-row">
-            <button type="button" class="gn-chip" data-gn-bubble-step="-0.1" title="缩小气泡">－</button>
-            ${[
-              [0.8, '小'],
-              [1, '默认'],
-              [1.2, '大'],
-              [1.45, '超大']
-            ].map(([sc, lbl]) => `<button type="button" class="gn-chip ${Math.abs(curBubbleScale - sc) < 0.03 ? 'is-active' : ''}" data-gn-bubble-size="${sc}">${lbl}</button>`).join('')}
-            <button type="button" class="gn-chip" data-gn-bubble-step="0.1" title="放大气泡">＋</button>
-          </div>
-        </div>
-
-        <div class="gn-set-row">
-          <div class="gn-set-label"><span>${gnIcon('type', 12)} 气泡内字体</span><span class="gn-mono" data-gn-val="bubbleFontScale">${curBubbleFontPct}%</span></div>
-          <div class="gn-chip-row">
-            <button type="button" class="gn-chip" data-gn-bubble-font-step="-0.1" title="缩小气泡字体">－</button>
-            ${[
-              [0.85, '小'],
-              [1, '默认'],
-              [1.15, '中'],
-              [1.3, '大'],
-              [1.45, '超大']
-            ].map(([sc, lbl]) => `<button type="button" class="gn-chip ${Math.abs(curBubbleFontScale - sc) < 0.03 ? 'is-active' : ''}" data-gn-bubble-font="${sc}">${lbl}</button>`).join('')}
-            <button type="button" class="gn-chip" data-gn-bubble-font-step="0.1" title="放大气泡字体">＋</button>
-          </div>
-        </div>
-
-        <div class="gn-set-row">
-          <div class="gn-set-label"><span>${gnIcon('gauge', 12)} 互动气泡自动收起</span><span class="gn-mono">${curAutoHide <= 0 ? '不自动关闭' : `${curAutoHide} 秒`}</span></div>
-          <div class="gn-input-row" style="align-items:center;">
-            <input type="number" class="gn-text-input" min="0" max="60" step="1" value="${curAutoHide}" data-gn-autohide-input="bubbleAutoHideSec" style="max-width:84px;" placeholder="0~60" />
-            <span style="font-size:11px;opacity:.75;">秒 (上限60)</span>
-            <button type="button" class="gn-chip ${curAutoHide <= 0 ? 'is-active' : ''}" data-gn-autohide-off="bubbleAutoHideSec">不自动关闭</button>
-          </div>
-        </div>
-
-        <div class="gn-set-row">
-          <div class="gn-set-label"><span>${gnIcon('gauge', 12)} 消耗气泡停留时长</span><span class="gn-mono">${curTurnAutoHide <= 0 ? '不自动关闭' : `${curTurnAutoHide} 秒`}</span></div>
-          <div class="gn-input-row" style="align-items:center;">
-            <input type="number" class="gn-text-input" min="0" max="60" step="1" value="${curTurnAutoHide}" data-gn-autohide-input="turnCostAutoHideSec" style="max-width:84px;" placeholder="0~60" />
-            <span style="font-size:11px;opacity:.75;">秒 (上限60)</span>
-            <button type="button" class="gn-chip ${curTurnAutoHide <= 0 ? 'is-active' : ''}" data-gn-autohide-off="turnCostAutoHideSec">不自动关闭</button>
-          </div>
-        </div>
-
-        <div class="gn-set-row">
-          <div class="gn-set-label"><span>${gnIcon('bar-chart-3', 12)} 气泡显示样式</span><span style="font-size:10px;opacity:.65;">${hud.prefs.bubbleStyle === 'bars' ? '进度条' : '文字描述'}</span></div>
-          <div class="gn-chip-row">
-            ${[
-              ['text', '文字描述'],
-              ['bars', '进度条']
-            ].map(([st, lbl]) => `<button type="button" class="gn-chip ${(hud.prefs.bubbleStyle || 'text') === st ? 'is-active' : ''}" data-gn-bubble-style="${st}">${lbl}</button>`).join('')}
-          </div>
-        </div>
-
-        <div class="gn-set-row">
-          <div class="gn-set-label"><span>↗ 快捷打开观察台</span></div>
-          <div class="gn-chip-row">
-            <button type="button" class="gn-chip ${hud.prefs.pinObserverToolbar ? 'is-active' : ''}" data-gn-pet="toggle-pin-toolbar" title="固定观察台图标到顶部栏">固定顶部栏图标</button>
-            <button type="button" class="gn-chip ${(hud.prefs.openSidecarShortcut === 'middle-click' || hud.prefs.openSidecarShortcut === 'both') ? 'is-active' : ''}" data-gn-pet="toggle-middle-sidecar" title="鼠标中键点击猫娘快速打开/关闭侧边观察台">中键快捷打开</button>
-          </div>
-        </div>
-
-        <div class="gn-set-row">
-          <div class="gn-set-label"><span>${gnIcon('eye', 12)} 不透明度</span><span class="gn-mono" data-gn-val="opacity">${curOpacity}%</span></div>
-          <input type="range" class="gn-range" min="35" max="100" step="5" value="${curOpacity}" data-gn-range="opacity" />
-        </div>
-
-        <div class="gn-set-row">
-          <div class="gn-set-label">
-            <span>${gnIcon('image', 12)} 默认皮肤</span>
-            <span style="font-size:10px;opacity:.65;">${curSkin === 'heterochromia' ? '粉金异瞳' : '经典紫瞳'}</span>
-          </div>
-          <div class="gn-chip-row">
-            ${[
-              ['purple', '经典紫瞳'],
-              ['heterochromia', '粉金异瞳']
-            ].map(([id, lbl]) => `<button type="button" class="gn-chip ${curSkin === id ? 'is-active' : ''}" data-gn-skin="${id}">${lbl}</button>`).join('')}
-          </div>
-        </div>
-
-        <div class="gn-set-row">
-          <div class="gn-set-label">
-            <span>${gnIcon('image', 12)} 自定义形象</span>
-            ${hasCustomFrame ? `<button type="button" class="gn-chip" data-gn-pet="reset-frames">↺ 恢复默认</button>` : `<span style="font-size:10px;opacity:.65;">当前: 默认 ${curSkin === 'heterochromia' ? '异瞳猫娘' : '紫瞳猫娘'}</span>`}
-          </div>
-          <div class="gn-chip-row">
-            <button type="button" class="gn-chip ${cf.idle ? 'is-active' : ''}" data-gn-pick-frame="idle">更改主形象${cf.idle ? gnIcon('check', 12) : ''}</button>
-            <button type="button" class="gn-chip ${cf.eat ? 'is-active' : ''}" data-gn-pick-frame="eat">思考差分${cf.eat ? gnIcon('check', 12) : ''}</button>
-            <button type="button" class="gn-chip ${cf.xd ? 'is-active' : ''}" data-gn-pick-frame="xd">戳一戳差分${cf.xd ? gnIcon('check', 12) : ''}</button>
-            <button type="button" class="gn-chip ${cf.grin ? 'is-active' : ''}" data-gn-pick-frame="grin">彩蛋差分${cf.grin ? gnIcon('check', 12) : ''}</button>
-            <button type="button" class="gn-chip ${cf.wait ? 'is-active' : ''}" data-gn-pick-frame="wait">确认差分${cf.wait ? gnIcon('check', 12) : ''}</button>
-          </div>
-        </div>
-
-        <div class="gn-set-row">
-          <div class="gn-set-label">
-            <span class="gn-ico-label">${gnIcon('message-square', 12)}<span>自定义气泡对话</span></span>
-            <span style="font-size:11px;opacity:.65;">已添加 ${customDialogues.length} 条</span>
-          </div>
-          <div class="gn-input-row">
-            <input id="gn-custom-dialogue-input" type="text" class="gn-text-input" maxlength="120" placeholder="输入自定义气泡台词（支持 {quota_5h} {ctx_pct}）" />
-            <button type="button" class="gn-chip is-active" data-gn-pet="add-dialogue">+ 添加对话</button>
-          </div>
-          ${customDialogues.length > 0 ? `
-            <div class="gn-dialogue-list">
-              ${customDialogues.map((line, i) => `
-                <div class="gn-dialogue-item">
-                  <span title="${esc(line)}">${esc(line)}</span>
-                  <button type="button" class="gn-del-btn" data-gn-del-dialogue="${i}" title="删除">×</button>
-                </div>
-              `).join('')}
+        <div class="gn-set-group">
+          <div class="gn-set-group-title">外观与气泡</div>
+          <div class="gn-set-card">
+            <div class="gn-set-row">
+              <div class="gn-set-label"><span class="gn-ico-label">${gnIcon('maximize-2', 12)}<span>挂件大小</span></span><span class="gn-mono gn-set-meta" data-gn-val="size">${curSize}px</span></div>
+              <input type="range" class="gn-range" min="64" max="180" step="2" value="${curSize}" data-gn-range="size" />
             </div>
-          ` : '<div style="font-size:11px;opacity:.6;margin-top:4px;">添加后在第二次左键单击气泡时随机出现</div>'}
+
+            <div class="gn-set-row">
+              <div class="gn-set-label"><span class="gn-ico-label">${gnIcon('eye', 12)}<span>不透明度</span></span><span class="gn-mono gn-set-meta" data-gn-val="opacity">${curOpacity}%</span></div>
+              <input type="range" class="gn-range" min="35" max="100" step="5" value="${curOpacity}" data-gn-range="opacity" />
+            </div>
+
+            <div class="gn-set-row">
+              <div class="gn-set-label"><span class="gn-ico-label">${gnIcon('message-circle', 12)}<span>气泡大小</span></span><span class="gn-mono gn-set-meta" data-gn-val="bubbleScale">${curBubblePct}% (${Math.round(222 * curBubbleScale)}×${Math.round(152 * curBubbleScale)})</span></div>
+              <div class="gn-chip-row">
+                <button type="button" class="gn-chip" data-gn-bubble-step="-0.1" title="缩小气泡">−</button>
+                ${[
+                  [0.8, '小'],
+                  [1, '默认'],
+                  [1.2, '大'],
+                  [1.45, '超大']
+                ].map(([sc, lbl]) => `<button type="button" class="gn-chip ${Math.abs(curBubbleScale - sc) < 0.03 ? 'is-active' : ''}" data-gn-bubble-size="${sc}">${lbl}</button>`).join('')}
+                <button type="button" class="gn-chip" data-gn-bubble-step="0.1" title="放大气泡">+</button>
+              </div>
+            </div>
+
+            <div class="gn-set-row">
+              <div class="gn-set-label"><span class="gn-ico-label">${gnIcon('type', 12)}<span>气泡内字体</span></span><span class="gn-mono gn-set-meta" data-gn-val="bubbleFontScale">${curBubbleFontPct}%</span></div>
+              <div class="gn-chip-row">
+                <button type="button" class="gn-chip" data-gn-bubble-font-step="-0.1" title="缩小气泡字体">−</button>
+                ${[
+                  [0.85, '小'],
+                  [1, '默认'],
+                  [1.15, '中'],
+                  [1.3, '大'],
+                  [1.45, '超大']
+                ].map(([sc, lbl]) => `<button type="button" class="gn-chip ${Math.abs(curBubbleFontScale - sc) < 0.03 ? 'is-active' : ''}" data-gn-bubble-font="${sc}">${lbl}</button>`).join('')}
+                <button type="button" class="gn-chip" data-gn-bubble-font-step="0.1" title="放大气泡字体">+</button>
+              </div>
+            </div>
+
+            <div class="gn-set-row">
+              <div class="gn-set-label"><span class="gn-ico-label">${gnIcon('clock', 12)}<span>互动气泡自动收起</span></span><span class="gn-mono gn-set-meta">${curAutoHide <= 0 ? '不自动关闭' : `${curAutoHide} 秒`}</span></div>
+              <div class="gn-input-row">
+                <input type="number" class="gn-text-input" min="0" max="60" step="1" value="${curAutoHide}" data-gn-autohide-input="bubbleAutoHideSec" style="max-width:74px;" placeholder="0~60" />
+                <span class="gn-set-meta">秒 (上限60)</span>
+                <button type="button" class="gn-chip ${curAutoHide <= 0 ? 'is-active' : ''}" data-gn-autohide-off="bubbleAutoHideSec" style="margin-left:auto;">常驻</button>
+              </div>
+            </div>
+
+            <div class="gn-set-row">
+              <div class="gn-set-label"><span class="gn-ico-label">${gnIcon('clock', 12)}<span>消耗气泡停留时长</span></span><span class="gn-mono gn-set-meta">${curTurnAutoHide <= 0 ? '不自动关闭' : `${curTurnAutoHide} 秒`}</span></div>
+              <div class="gn-input-row">
+                <input type="number" class="gn-text-input" min="0" max="60" step="1" value="${curTurnAutoHide}" data-gn-autohide-input="turnCostAutoHideSec" style="max-width:74px;" placeholder="0~60" />
+                <span class="gn-set-meta">秒 (上限60)</span>
+                <button type="button" class="gn-chip ${curTurnAutoHide <= 0 ? 'is-active' : ''}" data-gn-autohide-off="turnCostAutoHideSec" style="margin-left:auto;">常驻</button>
+              </div>
+            </div>
+
+            <div class="gn-set-row">
+              <div class="gn-set-label"><span class="gn-ico-label">${gnIcon('bar-chart-3', 12)}<span>气泡显示样式</span></span><span class="gn-set-meta">${hud.prefs.bubbleStyle === 'bars' ? '进度条' : '文字描述'}</span></div>
+              <div class="gn-chip-row">
+                ${[
+                  ['text', '文字描述'],
+                  ['bars', '进度条']
+                ].map(([st, lbl]) => `<button type="button" class="gn-chip ${(hud.prefs.bubbleStyle || 'text') === st ? 'is-active' : ''}" data-gn-bubble-style="${st}">${lbl}</button>`).join('')}
+              </div>
+            </div>
+
+            <div class="gn-set-row">
+              <div class="gn-set-label"><span class="gn-ico-label">${gnIcon('external-link', 12)}<span>快捷打开观察台</span></span></div>
+              <div class="gn-chip-row">
+                <button type="button" class="gn-chip ${hud.prefs.pinObserverToolbar ? 'is-active' : ''}" data-gn-pet="toggle-pin-toolbar" title="固定观察台图标到顶部栏">固定顶部栏图标</button>
+                <button type="button" class="gn-chip ${(hud.prefs.openSidecarShortcut === 'middle-click' || hud.prefs.openSidecarShortcut === 'both') ? 'is-active' : ''}" data-gn-pet="toggle-middle-sidecar" title="鼠标中键点击猫娘快速打开/关闭侧边观察台">中键快捷打开</button>
+              </div>
+            </div>
+          </div>
         </div>
 
-        <div class="gn-set-row">
-          <div class="gn-set-label">
-            <span class="gn-ico-label">${gnIcon('volume-2', 12)}<span>戳一下声音</span></span>
-            <button type="button" class="gn-chip ${hud.prefs.soundEnabled ? 'is-active' : ''}" data-gn-pet="toggle-sound">${hud.prefs.soundEnabled ? '已开启' : '已静音'}</button>
-          </div>
-          <div class="gn-chip-row" style="margin-bottom:6px;">
-            ${[
-              ['boing', 'Q弹叮咚'],
-              ['nya', '软萌喵呜'],
-              ['duck', '小黄鸭'],
-              ['custom', '自定义']
-            ].map(([id, lbl]) => `<button type="button" class="gn-chip ${curSet === id ? 'is-active' : ''}" data-gn-soundset="${id}">${lbl}</button>`).join('')}
-          </div>
-          <div class="gn-set-label"><span style="font-size:11.5px;opacity:.8;">音量</span><span class="gn-mono" data-gn-val="volume">${curVol}%</span></div>
-          <input type="range" class="gn-range" min="0" max="100" step="5" value="${curVol}" data-gn-range="volume" />
-          <div class="gn-card-actions" style="margin-top:6px;">
-            <button type="button" class="gn-btn" data-gn-pet="test-sound">▶ 试听当前戳音</button>
-          </div>
-          <div class="gn-set-label" style="margin-top:8px;">
-            <span style="font-size:10.5px;opacity:.88;">${gnIcon('music', 12)} 自定义各场景音效</span>
-            ${hasAnyCustomSound ? `<button type="button" class="gn-chip" data-gn-pet="reset-audio-all">↺ 全部恢复默认</button>` : `<span style="font-size:9.5px;opacity:.6;">支持 wav/mp3/ogg 等</span>`}
-          </div>
-          <div class="gn-sound-list">
-            ${soundSlotsMeta.map(([slot, label]) => {
-              const asset = csMap[slot];
-              const pathStr = csPaths[slot] || (slot === 'release' ? hud.prefs.customAudioPath : '');
-              const isSet = Boolean((asset && asset.b64) || pathStr);
-              const fileLabel = isSet
-                ? ((asset && asset.name) || csNames[slot] || String(pathStr).split(/[\\/]/).pop() || '已设置')
-                : '默认';
-              return `
-                <div class="gn-sound-item">
-                  <div class="gn-sound-meta">
-                    <span style="white-space:nowrap;font-weight:600;">${label}</span>
-                    <span class="gn-sound-name" title="${esc(fileLabel)}">${esc(fileLabel)}</span>
-                  </div>
-                  <div class="gn-sound-actions">
-                    <button type="button" class="gn-chip ${isSet ? 'is-active' : ''}" data-gn-pick-audio="${slot}">选择</button>
-                    <button type="button" class="gn-chip" data-gn-test-audio="${slot}" title="试听${label}">▶</button>
-                    ${isSet ? `<button type="button" class="gn-del-btn" data-gn-reset-audio="${slot}" title="恢复默认${label}">×</button>` : ''}
-                  </div>
+        <div class="gn-set-group">
+          <div class="gn-set-group-title">形象与对话</div>
+          <div class="gn-set-card">
+            <div class="gn-set-row">
+              <div class="gn-set-label">
+                <span class="gn-ico-label">${gnIcon('palette', 12)}<span>默认皮肤</span></span>
+                <span class="gn-set-meta">${curSkin === 'heterochromia' ? '粉金异瞳' : '经典紫瞳'}</span>
+              </div>
+              <div class="gn-chip-row">
+                <button type="button" class="gn-chip ${curSkin === 'purple' ? 'is-active' : ''}" data-gn-skin="purple"><span class="gn-swatch-dot" style="background:#8b5cf6;"></span><span>经典紫瞳</span></button>
+                <button type="button" class="gn-chip ${curSkin === 'heterochromia' ? 'is-active' : ''}" data-gn-skin="heterochromia"><span class="gn-swatch-dot" style="background:linear-gradient(135deg,#ec4899 50%,#eab308 50%);"></span><span>粉金异瞳</span></button>
+              </div>
+            </div>
+
+            <div class="gn-set-row">
+              <div class="gn-set-label">
+                <span class="gn-ico-label">${gnIcon('image', 12)}<span>自定义形象</span></span>
+                ${hasCustomFrame ? `<button type="button" class="gn-chip" data-gn-pet="reset-frames">${gnIcon('rotate-ccw', 11)}<span>恢复默认</span></button>` : `<span class="gn-set-meta">默认${curSkin === 'heterochromia' ? '异瞳' : '紫瞳'}</span>`}
+              </div>
+              <div class="gn-chip-row">
+                <button type="button" class="gn-chip ${cf.idle ? 'is-active' : ''}" data-gn-pick-frame="idle">${cf.idle ? gnIcon('check', 11) : ''}<span>主形象</span></button>
+                <button type="button" class="gn-chip ${cf.eat ? 'is-active' : ''}" data-gn-pick-frame="eat">${cf.eat ? gnIcon('check', 11) : ''}<span>思考</span></button>
+                <button type="button" class="gn-chip ${cf.xd ? 'is-active' : ''}" data-gn-pick-frame="xd">${cf.xd ? gnIcon('check', 11) : ''}<span>戳一戳</span></button>
+                <button type="button" class="gn-chip ${cf.grin ? 'is-active' : ''}" data-gn-pick-frame="grin">${cf.grin ? gnIcon('check', 11) : ''}<span>彩蛋</span></button>
+                <button type="button" class="gn-chip ${cf.wait ? 'is-active' : ''}" data-gn-pick-frame="wait">${cf.wait ? gnIcon('check', 11) : ''}<span>确认</span></button>
+              </div>
+            </div>
+
+            <div class="gn-set-row">
+              <div class="gn-set-label">
+                <span class="gn-ico-label">${gnIcon('message-square', 12)}<span>自定义气泡对话</span></span>
+                <span class="gn-set-meta">${customDialogues.length} 条</span>
+              </div>
+              <div class="gn-input-row">
+                <input id="gn-custom-dialogue-input" type="text" class="gn-text-input" maxlength="120" placeholder="输入台词（支持 {quota_5h} {ctx_pct}）" />
+                <button type="button" class="gn-chip is-active" data-gn-pet="add-dialogue">${gnIcon('plus', 11)}<span>添加</span></button>
+              </div>
+              ${customDialogues.length > 0 ? `
+                <div class="gn-dialogue-list">
+                  ${customDialogues.map((line, i) => `
+                    <div class="gn-dialogue-item">
+                      <span title="${esc(line)}">${esc(line)}</span>
+                      <button type="button" class="gn-del-btn" data-gn-del-dialogue="${i}" title="删除">${gnIcon('close', 12)}</button>
+                    </div>
+                  `).join('')}
                 </div>
-              `;
-            }).join('')}
-          </div>
-          <div style="font-size:9.5px;opacity:.6;margin-top:4px;">点下/松开音在「自定义」声音包生效；完成/审核音设置后全局生效</div>
-        </div>
-
-        <div class="gn-set-row">
-          <div class="gn-set-label">
-            <span class="gn-ico-label">${gnIcon('bar-chart-3', 12)}<span>输入框下方统计栏</span></span>
-            <button type="button" class="gn-chip ${hud.prefs.showStatsBar !== false ? 'is-active' : ''}" data-gn-pet="toggle-statsbar">${hud.prefs.showStatsBar !== false ? '显示中' : '已隐藏'}</button>
-          </div>
-          <div class="gn-set-label" style="margin-top:4px;">
-            <span>${gnIcon('alert-triangle', 12)} 审查/确认提醒</span>
-            <button type="button" class="gn-chip ${hud.prefs.reviewAlertEnabled !== false ? 'is-active' : ''}" data-gn-pet="toggle-review-alert">${hud.prefs.reviewAlertEnabled !== false ? '已开启' : '已关闭'}</button>
-          </div>
-          <div class="gn-set-label" style="margin-top:4px;">
-            <span>${gnIcon('bell', 12)} 确认提醒音效</span>
-            <button type="button" class="gn-chip ${hud.prefs.reviewAlertSound !== false ? 'is-active' : ''}" data-gn-pet="toggle-review-sound">${hud.prefs.reviewAlertSound !== false ? '已开启' : '已关闭'}</button>
-          </div>
-          <div class="gn-set-label" style="margin-top:4px;">
-            <span>${gnIcon('message-square', 12)} 对话完成额度气泡</span>
-            <button type="button" class="gn-chip ${hud.prefs.turnCostBubble !== false ? 'is-active' : ''}" data-gn-pet="toggle-turn-bubble">${hud.prefs.turnCostBubble !== false ? '已开启' : '已关闭'}</button>
-          </div>
-          <div class="gn-set-label" style="margin-top:4px;">
-            <span class="gn-ico-label">${gnIcon('smile', 12)}<span>思考完呲牙笑彩蛋</span></span>
-            <button type="button" class="gn-chip ${hud.prefs.completionEasterEgg !== false ? 'is-active' : ''}" data-gn-pet="toggle-easter">${hud.prefs.completionEasterEgg !== false ? '已开启' : '已关闭'}</button>
-          </div>
-          <div class="gn-set-label" style="margin-top:4px;">
-            <span class="gn-ico-label">${gnIcon('bell', 12)}<span>思考完提示音</span></span>
-            <button type="button" class="gn-chip ${hud.prefs.completionSound ? 'is-active' : ''}" data-gn-pet="toggle-done-sound">${hud.prefs.completionSound ? '已开启' : '已关闭'}</button>
+              ` : '<div class="gn-set-hint">添加后在第二次左键单击气泡时随机出现</div>'}
+            </div>
           </div>
         </div>
 
-        <div class="gn-set-row">
-          <div class="gn-set-label"><span class="gn-ico-label">${gnIcon('map-pin', 12)}<span>贴边停靠角落 (支持直接拖拽)</span></span></div>
-          <div class="gn-chip-row">
-            ${[
-              ['bottom-right', '右下角'],
-              ['bottom-left', '左下角'],
-              ['top-right', '右上角'],
-              ['top-left', '左上角']
-            ].map(([k, lbl]) => `<button type="button" class="gn-chip ${curCorner === k ? 'is-active' : ''}" data-gn-corner="${k}">${lbl}</button>`).join('')}
+        <div class="gn-set-group">
+          <div class="gn-set-group-title">声音与音效</div>
+          <div class="gn-set-card">
+            <div class="gn-set-row">
+              <div class="gn-set-label is-toggle">
+                <span class="gn-ico-label">${gnIcon('volume-2', 12)}<span>戳一下声音</span></span>
+                ${renderSwitch('toggle-sound', hud.prefs.soundEnabled, '戳一下声音')}
+              </div>
+              <div class="gn-chip-row" style="margin-top:8px;">
+                ${[
+                  ['boing', 'Q弹叮咚'],
+                  ['nya', '软萌喵呜'],
+                  ['duck', '小黄鸭'],
+                  ['custom', '自定义']
+                ].map(([id, lbl]) => `<button type="button" class="gn-chip ${curSet === id ? 'is-active' : ''}" data-gn-soundset="${id}">${lbl}</button>`).join('')}
+              </div>
+              <div class="gn-set-label" style="margin-top:8px;"><span class="gn-set-meta">音量</span><span class="gn-mono gn-set-meta" data-gn-val="volume">${curVol}%</span></div>
+              <input type="range" class="gn-range" min="0" max="100" step="5" value="${curVol}" data-gn-range="volume" />
+              <div class="gn-card-actions" style="margin-top:8px;">
+                <button type="button" class="gn-btn" data-gn-pet="test-sound">${gnIcon('play', 11)}<span>试听当前戳音</span></button>
+              </div>
+            </div>
+
+            <div class="gn-set-row">
+              <div class="gn-set-label">
+                <span class="gn-ico-label">${gnIcon('music', 12)}<span>自定义各场景音效</span></span>
+                ${hasAnyCustomSound ? `<button type="button" class="gn-chip" data-gn-pet="reset-audio-all">${gnIcon('rotate-ccw', 11)}<span>全部恢复</span></button>` : `<span class="gn-set-meta">wav / mp3 / ogg</span>`}
+              </div>
+              <div class="gn-sound-list">
+                ${soundSlotsMeta.map(([slot, label]) => {
+                  const asset = csMap[slot];
+                  const pathStr = csPaths[slot] || (slot === 'release' ? hud.prefs.customAudioPath : '');
+                  const isSet = Boolean((asset && asset.b64) || pathStr);
+                  const fileLabel = isSet
+                    ? ((asset && asset.name) || csNames[slot] || String(pathStr).split(/[\\/]/).pop() || '已设置')
+                    : '默认';
+                  return `
+                    <div class="gn-sound-item">
+                      <div class="gn-sound-meta">
+                        <span style="white-space:nowrap;font-weight:500;">${label}</span>
+                        <span class="gn-sound-name" title="${esc(fileLabel)}">${esc(fileLabel)}</span>
+                      </div>
+                      <div class="gn-sound-actions">
+                        <button type="button" class="gn-chip ${isSet ? 'is-active' : ''}" data-gn-pick-audio="${slot}">选择</button>
+                        <button type="button" class="gn-chip gn-chip-icon" data-gn-test-audio="${slot}" title="试听${label}" aria-label="试听${label}">${gnIcon('play', 11)}</button>
+                        ${isSet ? `<button type="button" class="gn-del-btn" data-gn-reset-audio="${slot}" title="恢复默认${label}" aria-label="恢复默认${label}">${gnIcon('close', 12)}</button>` : ''}
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+              <div class="gn-set-hint">点下/松开音在「自定义」声音包生效；完成/审核音设置后全局生效</div>
+            </div>
           </div>
-          <div class="gn-set-label" style="margin-top:8px;">
-            <span>${gnIcon('maximize-2', 12)} 避让右侧边栏</span>
-            <button type="button" class="gn-chip ${hud.prefs.avoidSidePane !== false ? 'is-active' : ''}" data-gn-pet="toggle-avoid-side-pane">${hud.prefs.avoidSidePane !== false ? '已开启' : '已关闭'}</button>
+        </div>
+
+        <div class="gn-set-group">
+          <div class="gn-set-group-title">提醒与显示</div>
+          <div class="gn-set-card">
+            <div class="gn-set-row">
+              <div class="gn-set-label is-toggle">
+                <span class="gn-ico-label">${gnIcon('bar-chart-3', 12)}<span>输入框下方统计栏</span></span>
+                ${renderSwitch('toggle-statsbar', hud.prefs.showStatsBar !== false, '输入框下方统计栏')}
+              </div>
+            </div>
+            <div class="gn-set-row">
+              <div class="gn-set-label is-toggle">
+                <span class="gn-ico-label">${gnIcon('alert-triangle', 12)}<span>审查/确认提醒</span></span>
+                ${renderSwitch('toggle-review-alert', hud.prefs.reviewAlertEnabled !== false, '审查/确认提醒')}
+              </div>
+            </div>
+            <div class="gn-set-row">
+              <div class="gn-set-label is-toggle">
+                <span class="gn-ico-label">${gnIcon('bell', 12)}<span>确认提醒音效</span></span>
+                ${renderSwitch('toggle-review-sound', hud.prefs.reviewAlertSound !== false, '确认提醒音效')}
+              </div>
+            </div>
+            <div class="gn-set-row">
+              <div class="gn-set-label is-toggle">
+                <span class="gn-ico-label">${gnIcon('message-square', 12)}<span>对话完成额度气泡</span></span>
+                ${renderSwitch('toggle-turn-bubble', hud.prefs.turnCostBubble !== false, '对话完成额度气泡')}
+              </div>
+            </div>
+            <div class="gn-set-row">
+              <div class="gn-set-label is-toggle">
+                <span class="gn-ico-label">${gnIcon('smile', 12)}<span>思考完呲牙笑彩蛋</span></span>
+                ${renderSwitch('toggle-easter', hud.prefs.completionEasterEgg !== false, '思考完呲牙笑彩蛋')}
+              </div>
+            </div>
+            <div class="gn-set-row">
+              <div class="gn-set-label is-toggle">
+                <span class="gn-ico-label">${gnIcon('bell', 12)}<span>思考完提示音</span></span>
+                ${renderSwitch('toggle-done-sound', Boolean(hud.prefs.completionSound), '思考完提示音')}
+              </div>
+            </div>
           </div>
-          ${hud.prefs.avoidSidePane !== false ? `<div class="gn-set-hint" style="font-size:10px;opacity:.7;margin-top:2px;">打开浏览器/侧边栏时自动左移至对话区边缘，避免互相遮挡</div>` : ''}
-          <div class="gn-set-label" style="margin-top:8px;">
-            <span>↔️ 避让右侧滚动条</span>
-            <button type="button" class="gn-chip ${hud.prefs.avoidScrollbar ? 'is-active' : ''}" data-gn-pet="toggle-avoid-scrollbar">${hud.prefs.avoidScrollbar ? '已开启' : '已关闭'}</button>
+        </div>
+
+        <div class="gn-set-group">
+          <div class="gn-set-group-title">停靠与避让</div>
+          <div class="gn-set-card">
+            <div class="gn-set-row">
+              <div class="gn-set-label"><span class="gn-ico-label">${gnIcon('map-pin', 12)}<span>贴边停靠角落</span></span><span class="gn-set-meta">支持拖拽</span></div>
+              <div class="gn-chip-row">
+                ${[
+                  ['bottom-right', '右下角'],
+                  ['bottom-left', '左下角'],
+                  ['top-right', '右上角'],
+                  ['top-left', '左上角']
+                ].map(([k, lbl]) => `<button type="button" class="gn-chip ${curCorner === k ? 'is-active' : ''}" data-gn-corner="${k}">${lbl}</button>`).join('')}
+              </div>
+            </div>
+
+            <div class="gn-set-row">
+              <div class="gn-set-label is-toggle">
+                <span class="gn-ico-label">${gnIcon('panel-left', 12)}<span>避让左侧边栏</span></span>
+                ${renderSwitch('toggle-avoid-left-sidebar', hud.prefs.avoidLeftSidebar !== false, '避让左侧边栏')}
+              </div>
+              ${hud.prefs.avoidLeftSidebar !== false ? `<div class="gn-set-hint">左下角停靠时自动贴紧左侧栏外缘，避免遮挡设置按钮</div>` : ''}
+            </div>
+
+            <div class="gn-set-row">
+              <div class="gn-set-label is-toggle">
+                <span class="gn-ico-label">${gnIcon('panel-right', 12)}<span>避让右侧边栏</span></span>
+                ${renderSwitch('toggle-avoid-side-pane', hud.prefs.avoidSidePane !== false, '避让右侧边栏')}
+              </div>
+              ${hud.prefs.avoidSidePane !== false ? `<div class="gn-set-hint">打开浏览器/侧边栏时自动左移至对话区边缘，避免互相遮挡</div>` : ''}
+            </div>
+
+            <div class="gn-set-row">
+              <div class="gn-set-label is-toggle">
+                <span class="gn-ico-label">${gnIcon('move-horizontal', 12)}<span>避让右侧滚动条</span></span>
+                ${renderSwitch('toggle-avoid-scrollbar', Boolean(hud.prefs.avoidScrollbar), '避让右侧滚动条')}
+              </div>
+              ${hud.prefs.avoidScrollbar ? `
+                <div class="gn-set-label" style="margin-top:8px;"><span class="gn-set-meta">右侧留白距离</span><span class="gn-mono gn-set-meta" data-gn-val="scrollbarMargin">${curScrollbarMargin}px</span></div>
+                <input type="range" class="gn-range" min="6" max="48" step="2" value="${curScrollbarMargin}" data-gn-range="scrollbarMargin" />
+              ` : ''}
+            </div>
           </div>
-          ${hud.prefs.avoidScrollbar ? `
-            <div class="gn-set-label" style="margin-top:4px;"><span style="font-size:10.5px;opacity:.8;">右侧留白距离</span><span class="gn-mono" data-gn-val="scrollbarMargin">${curScrollbarMargin}px</span></div>
-            <input type="range" class="gn-range" min="6" max="48" step="2" value="${curScrollbarMargin}" data-gn-range="scrollbarMargin" />
-          ` : ''}
         </div>
       `;
     }
@@ -4695,21 +5313,28 @@
         const cy = r.top + sz / 2;
 
         const sideInfo = detectRightSidePane(vw, vh);
-        const effVw = sideInfo.active ? Math.max(200, sideInfo.left) : vw;
+        const leftInfo = detectLeftSidebar(vw, vh);
+        const leftInset = getLeftEdgeInset(vw, vh, sz, leftInfo);
         const rightInset = getRightEdgeInset(vw, vh, sz, sideInfo);
-        const snapRight = cx > effVw * 0.72;
-        const snapLeft = cx < effVw * 0.25;
+        const chatLeft = leftInset;
+        const chatRight = sideInfo.active ? Math.max(chatLeft + 200, sideInfo.left) : vw;
+        const chatWidth = Math.max(200, chatRight - chatLeft);
+        const snapRight = cx > chatLeft + chatWidth * 0.72;
+        const snapLeft = cx < chatLeft + chatWidth * 0.28;
         let targetL = r.left;
         let targetT = r.top;
-        if (snapLeft) targetL = 0;
-        else if (snapRight) targetL = Math.max(0, vw - sz - rightInset);
+        if (snapLeft) targetL = leftInset;
+        else if (snapRight) targetL = Math.max(leftInset, vw - sz - rightInset);
 
         if (cy < vh * 0.25) targetT = 36;
         else if (cy > vh * 0.75) targetT = vh - sz;
 
         const finalPos = setPetLeftTop(targetL, targetT) || { left: targetL, top: targetT };
         const newAnchor = computeAnchorFromRect(finalPos.left, finalPos.top, sz);
-        if (snapRight) {
+        if (snapLeft) {
+          newAnchor.hAnchor = 'left';
+          newAnchor.hDist = 0;
+        } else if (snapRight) {
           newAnchor.hAnchor = 'right';
           newAnchor.hDist = 0;
         }
@@ -4774,6 +5399,9 @@
             loadDailyHeatmapData(true);
           } else if (act === 'refresh') {
             refreshTelemetry(true);
+          } else if (act === 'toggle-other-accounts') {
+            hud.otherAccountsOpen = !hud.otherAccountsOpen;
+            renderTelemetryCard();
           } else if (act === 'restart-app') {
             handleRestartAppClick();
           } else if (act === 'add-dialogue') {
@@ -4825,6 +5453,14 @@
                 renderSettingsPanel();
               }
             }).catch(() => {});
+          } else if (act === 'toggle-avoid-left-sidebar') {
+            const nextAvoidLeft = hud.prefs.avoidLeftSidebar === false;
+            if (!nextAvoidLeft) {
+              hud.lastLeftSidebarInset = 0;
+            }
+            savePrefsPatch({ avoidLeftSidebar: nextAvoidLeft });
+            applyPetPositionFromAnchor();
+            renderSettingsPanel();
           } else if (act === 'toggle-avoid-side-pane') {
             const nextAvoid = hud.prefs.avoidSidePane === false;
             if (!nextAvoid) {
@@ -5947,8 +6583,10 @@
           const vw = Math.max(200, window.innerWidth || 1280);
           const vh = Math.max(200, window.innerHeight || 800);
           const side = detectRightSidePane(vw, vh);
-          if (side.inset !== hud.lastSidePaneInset) {
+          const leftSide = detectLeftSidebar(vw, vh);
+          if (side.inset !== hud.lastSidePaneInset || leftSide.inset !== hud.lastLeftSidebarInset) {
             hud.lastSidePaneInset = side.inset;
+            hud.lastLeftSidebarInset = leftSide.inset;
             const petRoot = document.getElementById(IDS.petRoot);
             if (isContinuousResize && petRoot) {
               petRoot.classList.add('is-resizing');
@@ -5975,7 +6613,7 @@
               for (let i = 0; i < 12 && cur && cur.parentElement && cur.parentElement !== document.body; i++) {
                 const pr = cur.parentElement.getBoundingClientRect();
                 const cr = cur.getBoundingClientRect();
-                if (pr && cr && cr.height >= vh * 0.45 && pr.right >= vw - 48 && cr.right < pr.right - 20) {
+                if (pr && cr && cr.height >= vh * 0.45 && ((pr.right >= vw - 48 && cr.right < pr.right - 20) || (pr.left <= 48 && cr.left > pr.left + 20))) {
                   target = cur;
                   break;
                 }

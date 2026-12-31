@@ -28,7 +28,8 @@ const {
   estimateRawUtf8Bytes,
   cleanTranscriptArgString,
   buildContextBreakdownForTranscript,
-  buildCenteredSearchSnippet
+  buildCenteredSearchSnippet,
+  readAsarHudPatchStatus
 } = require(path.join(REPO_ROOT, 'sidecars', 'neko-cockpit', 'server.cjs'));
 
 const TEST_CONV_ID = '11111111-1111-4111-8111-111111111111';
@@ -453,24 +454,83 @@ describe('isolated HTTP API & security boundaries', () => {
 
     const notFoundRoute = await httpRequest(baseUrl, 'GET', '/api/does-not-exist');
     assert.equal(notFoundRoute.status, 404);
+
+    const unauthRepatch = await httpRequest(baseUrl, 'POST', '/api/repatch-hud', { body: {} });
+    assert.equal(unauthRepatch.status, 401);
+
+    const qHist = await httpRequest(baseUrl, 'GET', '/api/quota-history?range=7d');
+    assert.equal(qHist.status, 200);
+    assert.equal(qHist.json.ok, true);
+    assert.ok(Array.isArray(qHist.json.points));
+    assert.ok(Array.isArray(qHist.json.dailyTimeline));
+    assert.ok(Array.isArray(qHist.json.weeklyTimeline));
+  });
+});
+
+describe('ASAR HUD patch status detection (direct & ag-plugin-hub)', () => {
+  function writeMiniAsar(dir, mainText, preloadText) {
+    const mainBuf = Buffer.from(mainText, 'utf8');
+    const preloadBuf = Buffer.from(preloadText, 'utf8');
+    const header = {
+      files: {
+        dist: {
+          files: {
+            'main.js': { size: mainBuf.length, offset: '0' },
+            'preload.js': { size: preloadBuf.length, offset: String(mainBuf.length) }
+          }
+        }
+      }
+    };
+    const jsonBuf = Buffer.from(JSON.stringify(header), 'utf8');
+    const aligned = Math.ceil(jsonBuf.length / 4) * 4;
+    const pre = Buffer.alloc(16 + aligned);
+    pre.writeUInt32LE(4, 0);
+    pre.writeUInt32LE(8 + aligned, 4);
+    pre.writeUInt32LE(4 + aligned, 8);
+    pre.writeUInt32LE(jsonBuf.length, 12);
+    jsonBuf.copy(pre, 16);
+    fs.writeFileSync(path.join(dir, 'app.asar'), Buffer.concat([pre, mainBuf, preloadBuf]));
+  }
+
+  it('detects unpatched, direct-patched, and active ag-plugin-hub ASAR states accurately', () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'neko-asar-st-'));
+    try {
+      writeMiniAsar(tmp, 'console.log("orig main");', 'console.log("orig preload");');
+      const unpatched = readAsarHudPatchStatus(tmp, { isPluginHubActive: () => false });
+      assert.equal(unpatched.asarExists, true);
+      assert.equal(unpatched.patched, false);
+      assert.equal(unpatched.viaPluginHub, false);
+
+      writeMiniAsar(
+        tmp,
+        'orig\n// ===== GEMINI_NEKO_HUD_BEGIN =====\n',
+        'orig\n// ===== GEMINI_NEKO_HUD_BEGIN =====\n'
+      );
+      const direct = readAsarHudPatchStatus(tmp, { isPluginHubActive: () => false });
+      assert.equal(direct.patched, true);
+      assert.equal(direct.viaPluginHub, false);
+
+      writeMiniAsar(
+        tmp,
+        'orig\n// AG_PLUGIN_HUB_MAIN_BEGIN\n',
+        'orig\n// AG_PLUGIN_HUB_PRELOAD_BEGIN\n'
+      );
+      const viaHubActive = readAsarHudPatchStatus(tmp, { isPluginHubActive: () => true });
+      assert.equal(viaHubActive.patched, true);
+      assert.equal(viaHubActive.viaPluginHub, true);
+
+      const viaHubInactive = readAsarHudPatchStatus(tmp, { isPluginHubActive: () => false });
+      assert.equal(viaHubInactive.patched, false);
+      assert.equal(viaHubInactive.viaPluginHub, false);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
   });
 });
 
 describe('hud/main_bridge.js IPC contract (mocked Electron)', () => {
-  it('registers neko:restart-app and rejects safely on non-win32 platforms', async () => {
+  function loadMainBridge(fakeElectron, fakeProcess) {
     const bridgeCode = fs.readFileSync(path.join(REPO_ROOT, 'hud', 'main_bridge.js'), 'utf8');
-    const handlers = new Map();
-    const fakeElectron = {
-      ipcMain: { handle: (ch, fn) => handlers.set(ch, fn) },
-      dialog: { showOpenDialog: async () => ({ canceled: true, filePaths: [] }) },
-      BrowserWindow: { fromWebContents: () => null },
-      shell: {}
-    };
-    const fakeProcess = {
-      platform: 'linux',
-      env: {},
-      version: process.version
-    };
     const sandbox = {
       globalThis: {},
       console: { error: () => {}, warn: () => {}, log: () => {} },
@@ -490,9 +550,51 @@ describe('hud/main_bridge.js IPC contract (mocked Electron)', () => {
       }
     };
     vm.runInNewContext(bridgeCode, sandbox, { filename: 'main_bridge.js' });
+  }
+
+  it('registers neko:restart-app and rejects safely when app.relaunch is unavailable', async () => {
+    const handlers = new Map();
+    loadMainBridge(
+      {
+        ipcMain: { handle: (ch, fn) => handlers.set(ch, fn) },
+        dialog: { showOpenDialog: async () => ({ canceled: true, filePaths: [] }) },
+        BrowserWindow: { fromWebContents: () => null },
+        shell: {}
+      },
+      { platform: 'linux', env: {}, version: process.version }
+    );
     assert.ok(handlers.has('neko:restart-app'));
     const res = await handlers.get('neko:restart-app')({});
     assert.equal(res.ok, false);
-    assert.match(res.error, /Windows/);
+    assert.match(res.error, /不支持应用内一键重启/);
+  });
+
+  it('restarts via electron.app.relaunch + exit and enforces cooldown', async () => {
+    const handlers = new Map();
+    let relaunched = 0;
+    let exitedWith = null;
+    loadMainBridge(
+      {
+        ipcMain: { handle: (ch, fn) => handlers.set(ch, fn) },
+        dialog: { showOpenDialog: async () => ({ canceled: true, filePaths: [] }) },
+        BrowserWindow: { fromWebContents: () => null },
+        shell: {},
+        app: {
+          relaunch: () => { relaunched += 1; },
+          exit: (code) => { exitedWith = code; }
+        }
+      },
+      { platform: 'win32', env: {}, version: process.version }
+    );
+    const first = await handlers.get('neko:restart-app')({});
+    assert.equal(first.ok, true);
+    assert.equal(relaunched, 1);
+
+    const second = await handlers.get('neko:restart-app')({});
+    assert.equal(second.ok, false);
+    assert.match(second.error, /操作过于频繁/);
+
+    await new Promise((r) => setTimeout(r, 180));
+    assert.equal(exitedWith, 0);
   });
 });

@@ -26,6 +26,142 @@
     const DAEMON_DIR = path.join(os.homedir(), '.gemini', 'antigravity', 'daemon');
     const BRAIN_DIR = path.join(os.homedir(), '.gemini', 'antigravity', 'brain');
     const PROJECTS_DIR = path.join(os.homedir(), '.gemini', 'config', 'projects');
+
+    function tryRequireDistMod(name) {
+      try { return require('./' + name); } catch {}
+      const distDirs = [];
+      try {
+        if (electron && electron.app && typeof electron.app.getAppPath === 'function') {
+          const ap = electron.app.getAppPath();
+          if (ap) distDirs.push(path.join(ap, 'dist'));
+        }
+      } catch {}
+      try {
+        if (require.main && require.main.filename) {
+          distDirs.push(path.dirname(require.main.filename));
+        }
+      } catch {}
+      for (const dir of distDirs) {
+        try {
+          return require(path.join(dir, name));
+        } catch {}
+      }
+      return null;
+    }
+
+    function getActiveWslDistro() {
+      if (process.platform !== 'win32') return '';
+      try {
+        const wslMod = tryRequireDistMod('wsl');
+        if (wslMod && typeof wslMod.getActiveWslDistro === 'function') {
+          const d = wslMod.getActiveWslDistro();
+          if (typeof d === 'string' && d.trim()) return d.trim();
+        }
+      } catch {}
+      return '';
+    }
+
+    let _wslHomeCache = { distro: '', homePosix: '', authoritative: false, resolving: false };
+
+    function toWslUncPath(distro, posixPath) {
+      const cleanPosix = String(posixPath || '/').startsWith('/') ? String(posixPath || '/') : `/${posixPath}`;
+      try {
+        const wslMod = tryRequireDistMod('wsl');
+        if (wslMod && typeof wslMod.distroToWindowsPath === 'function') {
+          return wslMod.distroToWindowsPath(cleanPosix, distro);
+        }
+      } catch {}
+      return `\\\\wsl.localhost\\${distro}${cleanPosix.replace(/\//g, '\\')}`;
+    }
+
+    function kickResolveWslHome(distro) {
+      if (!distro || _wslHomeCache.resolving) return;
+      if (_wslHomeCache.distro === distro && _wslHomeCache.authoritative && _wslHomeCache.homePosix) return;
+      try {
+        const wslMod = tryRequireDistMod('wsl');
+        if (!wslMod || typeof wslMod.getDistroHome !== 'function') return;
+        _wslHomeCache.resolving = true;
+        Promise.resolve(wslMod.getDistroHome(distro))
+          .then((home) => {
+            if (typeof home === 'string' && home.startsWith('/')) {
+              _wslHomeCache = { distro, homePosix: home.replace(/\/+$/, '') || '/', authoritative: true, resolving: false };
+            } else {
+              _wslHomeCache.resolving = false;
+            }
+          })
+          .catch(() => {
+            _wslHomeCache.resolving = false;
+          });
+      } catch {
+        _wslHomeCache.resolving = false;
+      }
+    }
+
+    function getWslHomePosixSync(distro) {
+      if (!distro) return '';
+      if (_wslHomeCache.distro === distro && _wslHomeCache.homePosix) {
+        if (!_wslHomeCache.authoritative) kickResolveWslHome(distro);
+        return _wslHomeCache.homePosix;
+      }
+      kickResolveWslHome(distro);
+      const probeMarkers = ['.antigravity-server', '.gemini'];
+      try {
+        for (const marker of probeMarkers) {
+          const homeRoot = toWslUncPath(distro, '/home');
+          if (fs.existsSync(homeRoot)) {
+            for (const ent of fs.readdirSync(homeRoot, { withFileTypes: true })) {
+              if (!ent.isDirectory()) continue;
+              const candPosix = `/home/${ent.name}`;
+              if (fs.existsSync(toWslUncPath(distro, `${candPosix}/${marker}`))) {
+                _wslHomeCache = { distro, homePosix: candPosix, authoritative: false, resolving: _wslHomeCache.resolving };
+                return candPosix;
+              }
+            }
+          }
+          if (fs.existsSync(toWslUncPath(distro, `/root/${marker}`))) {
+            _wslHomeCache = { distro, homePosix: '/root', authoritative: false, resolving: _wslHomeCache.resolving };
+            return '/root';
+          }
+        }
+      } catch {}
+      return '/root';
+    }
+
+    function getActiveRuntimePaths() {
+      const distro = getActiveWslDistro();
+      if (!distro) {
+        return {
+          isWsl: false,
+          distro: '',
+          pluginDir: PLUGIN_DIR,
+          sidecarManifestPath: SIDECAR_MANIFEST_PATH,
+          runtimePtrPath: RUNTIME_PTR_PATH,
+          sidecarDataDir: path.join(os.homedir(), '.gemini', 'antigravity', 'sidecar_data'),
+          daemonDir: DAEMON_DIR,
+          brainDir: BRAIN_DIR,
+          projectsDir: PROJECTS_DIR,
+          promptQuotaLogPath: PROMPT_QUOTA_LOG_PATH,
+          dailyCachePath: DAILY_CACHE_PATH
+        };
+      }
+      const homePosix = getWslHomePosixSync(distro);
+      const homeWin = toWslUncPath(distro, homePosix);
+      const wslPluginDir = path.join(homeWin, '.gemini', 'config', 'plugins', 'gemini-neko-cockpit');
+      const safeDistro = distro.replace(/[^a-zA-Z0-9_-]/g, '_');
+      return {
+        isWsl: true,
+        distro,
+        pluginDir: wslPluginDir,
+        sidecarManifestPath: path.join(wslPluginDir, 'sidecars', 'neko-cockpit', 'sidecar.json'),
+        runtimePtrPath: path.join(wslPluginDir, 'runtime_server.json'),
+        sidecarDataDir: path.join(homeWin, '.gemini', 'antigravity', 'sidecar_data'),
+        daemonDir: path.join(homeWin, '.gemini', 'antigravity', 'daemon'),
+        brainDir: path.join(homeWin, '.gemini', 'antigravity', 'brain'),
+        projectsDir: path.join(homeWin, '.gemini', 'config', 'projects'),
+        promptQuotaLogPath: path.join(wslPluginDir, 'prompt_quota_log.json'),
+        dailyCachePath: path.join(PLUGIN_DIR, `daily_tokens_cache.wsl_${safeDistro}.json`)
+      };
+    }
     const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     const SENDER_UUID_RE = /\bsender=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?![/a-z0-9_-])/i;
     const FRAME_KEYS = ['idle', 'eat', 'grin', 'xd', 'wait'];
@@ -81,6 +217,7 @@
         review: ''
       },
       avoidSidePane: true,
+      avoidLeftSidebar: true,
       avoidScrollbar: false,
       scrollbarMargin: 16,
       completionEasterEgg: true,
@@ -244,6 +381,7 @@
       merged.customSoundNames = normalizeCustomSoundNames(merged.customSoundNames, merged.customSounds);
       merged.customAudioPath = merged.customSounds.release || '';
       merged.avoidSidePane = merged.avoidSidePane !== false;
+      merged.avoidLeftSidebar = merged.avoidLeftSidebar !== false;
       merged.avoidScrollbar = Boolean(merged.avoidScrollbar);
       const sm = Number(merged.scrollbarMargin);
       merged.scrollbarMargin = Number.isFinite(sm)
@@ -275,10 +413,10 @@
       return normalized;
     }
 
-    function syncSidecarToolbarPin(enabled) {
+    function syncSidecarToolbarPinFile(manifestPath, enabled) {
       try {
-        if (!fs.existsSync(SIDECAR_MANIFEST_PATH)) return false;
-        const raw = fs.readFileSync(SIDECAR_MANIFEST_PATH, 'utf8');
+        if (!manifestPath || !fs.existsSync(manifestPath)) return false;
+        const raw = fs.readFileSync(manifestPath, 'utf8');
         const manifest = JSON.parse(raw);
         if (!manifest || !manifest.ui_config || !Array.isArray(manifest.ui_config.views) || !manifest.ui_config.views[0]) {
           return false;
@@ -292,18 +430,25 @@
         } else {
           delete view.show_in_toolbar;
         }
-        const tmp = `${SIDECAR_MANIFEST_PATH}.tmp.${process.pid}.${Date.now()}`;
+        const tmp = `${manifestPath}.tmp.${process.pid}.${Date.now()}`;
         fs.writeFileSync(tmp, JSON.stringify(manifest, null, 2) + '\n', 'utf8');
         try {
-          fs.renameSync(tmp, SIDECAR_MANIFEST_PATH);
+          fs.renameSync(tmp, manifestPath);
         } catch {
-          fs.copyFileSync(tmp, SIDECAR_MANIFEST_PATH);
+          fs.copyFileSync(tmp, manifestPath);
           fs.rmSync(tmp, { force: true });
         }
         return true;
       } catch {
         return false;
       }
+    }
+
+    function syncSidecarToolbarPin(enabled) {
+      const localChanged = syncSidecarToolbarPinFile(SIDECAR_MANIFEST_PATH, enabled);
+      const envPaths = getActiveRuntimePaths();
+      const wslChanged = envPaths.isWsl ? syncSidecarToolbarPinFile(envPaths.sidecarManifestPath, enabled) : false;
+      return localChanged || wslChanged;
     }
 
     function savePrefs(patch) {
@@ -514,6 +659,38 @@
     }
 
     function findSidecarServerInfo() {
+      const envPaths = getActiveRuntimePaths();
+      if (envPaths.isWsl) {
+        const wslCandidates = [
+          envPaths.runtimePtrPath,
+          path.join(envPaths.sidecarDataDir, 'gemini-neko-cockpit', 'neko-cockpit', 'data', 'server_info.json'),
+          path.join(envPaths.sidecarDataDir, 'ag-hub-ext-gemini-neko-cockpit', 'neko-cockpit', 'data', 'server_info.json')
+        ];
+        const ranked = [];
+        for (const p of wslCandidates) {
+          try {
+            if (!fs.existsSync(p)) continue;
+            const st = fs.statSync(p);
+            const info = readJsonSafe(p);
+            if (info && info.port) {
+              ranked.push({
+                info: { ...info, host: info.host || '127.0.0.1', isWsl: true, wslDistro: envPaths.distro },
+                mtimeMs: st.mtimeMs || 0
+              });
+            }
+          } catch {}
+        }
+        if (ranked.length > 0) {
+          ranked.sort((a, b) => b.mtimeMs - a.mtimeMs);
+          return ranked[0].info;
+        }
+        const winBridge = readJsonSafe(RUNTIME_PTR_PATH);
+        if (winBridge && winBridge.port && winBridge.wslDistro === envPaths.distro) {
+          return { ...winBridge, host: winBridge.host || '127.0.0.1', isWsl: true };
+        }
+        return null;
+      }
+
       const candidates = [
         RUNTIME_PTR_PATH,
         path.join(os.homedir(), '.gemini', 'antigravity', 'sidecar_data', 'gemini-neko-cockpit', 'neko-cockpit', 'data', 'server_info.json'),
@@ -521,7 +698,8 @@
       ];
       for (const p of candidates) {
         const info = readJsonSafe(p);
-        if (info && info.port && (!info.pid || isPidAlive(info.pid))) {
+        if (!info || !info.port || info.wslDistro) continue;
+        if (!info.pid || isPidAlive(info.pid)) {
           return info;
         }
       }
@@ -569,18 +747,36 @@
     }
 
     // --- Direct fallback against Language Server + transcript.jsonl when sidecar isn't up yet ---
-    let cachedHub = { info: null, checkedAt: 0 };
+    let cachedHub = { info: null, checkedAt: 0, daemonDir: '' };
     function discoverLiveHubDaemon() {
+      try {
+        const lsMod = tryRequireDistMod('languageServer');
+        if (lsMod && typeof lsMod.getLsPort === 'function' && typeof lsMod.getLsCsrfToken === 'function') {
+          const port = Number(lsMod.getLsPort());
+          const csrfToken = String(lsMod.getLsCsrfToken() || '').trim();
+          if (port > 0 && csrfToken) {
+            return { httpPort: port, httpsPort: 0, csrfToken, pid: 0, source: 'main-process' };
+          }
+        }
+      } catch {}
+
+      const envPaths = getActiveRuntimePaths();
+      const daemonDir = envPaths.daemonDir;
       const now = Date.now();
-      if (cachedHub.info && now - cachedHub.checkedAt < 10000 && isPidAlive(cachedHub.info.pid)) {
+      if (
+        cachedHub.info &&
+        cachedHub.daemonDir === daemonDir &&
+        now - cachedHub.checkedAt < 10000 &&
+        (envPaths.isWsl || isPidAlive(cachedHub.info.pid))
+      ) {
         return cachedHub.info;
       }
       try {
-        if (!fs.existsSync(DAEMON_DIR)) return null;
-        const files = fs.readdirSync(DAEMON_DIR)
+        if (!fs.existsSync(daemonDir)) return null;
+        const files = fs.readdirSync(daemonDir)
           .filter((n) => n.startsWith('hub_') && n.endsWith('.json'))
           .map((n) => {
-            const fp = path.join(DAEMON_DIR, n);
+            const fp = path.join(daemonDir, n);
             try {
               const st = fs.statSync(fp);
               return { fp, mtimeMs: st.mtimeMs };
@@ -592,8 +788,8 @@
           .sort((a, b) => b.mtimeMs - a.mtimeMs);
         for (const f of files) {
           const info = readJsonSafe(f.fp);
-          if (info && info.csrfToken && (info.httpPort || info.httpsPort) && isPidAlive(info.pid)) {
-            cachedHub = { info, checkedAt: now };
+          if (info && info.csrfToken && (info.httpPort || info.httpsPort) && (envPaths.isWsl || isPidAlive(info.pid))) {
+            cachedHub = { info, checkedAt: now, daemonDir };
             return info;
           }
         }
@@ -785,31 +981,33 @@
       return { mtimeMs: st.mtimeMs, size: st.size, isSubagent, dailyUsage };
     }
 
-    let dailyCacheState = { loaded: false, tzOffsetMin: new Date().getTimezoneOffset(), entries: {}, lastScanAt: 0 };
+    let dailyCacheState = { loaded: false, tzOffsetMin: new Date().getTimezoneOffset(), cachePath: '', entries: {}, lastScanAt: 0 };
 
-    function ensureDailyCacheLoaded() {
+    function ensureDailyCacheLoaded(cachePath) {
+      const targetPath = cachePath || getActiveRuntimePaths().dailyCachePath;
       const curTz = new Date().getTimezoneOffset();
-      if (dailyCacheState.loaded && dailyCacheState.tzOffsetMin === curTz) return;
-      dailyCacheState = { loaded: true, tzOffsetMin: curTz, entries: {}, lastScanAt: 0 };
-      const saved = readJsonSafe(DAILY_CACHE_PATH);
+      if (dailyCacheState.loaded && dailyCacheState.tzOffsetMin === curTz && dailyCacheState.cachePath === targetPath) return;
+      dailyCacheState = { loaded: true, tzOffsetMin: curTz, cachePath: targetPath, entries: {}, lastScanAt: 0 };
+      const saved = readJsonSafe(targetPath);
       if (saved && saved.version === 1 && saved.tzOffsetMin === curTz && saved.entries && typeof saved.entries === 'object') {
         dailyCacheState.entries = saved.entries;
       }
     }
 
-    function saveDailyCacheToDisk() {
+    function saveDailyCacheToDisk(cachePath) {
+      const targetPath = cachePath || dailyCacheState.cachePath || getActiveRuntimePaths().dailyCachePath;
       try {
-        fs.mkdirSync(PLUGIN_DIR, { recursive: true });
-        const tmp = `${DAILY_CACHE_PATH}.tmp.${process.pid}.${Date.now()}`;
+        fs.mkdirSync(path.dirname(targetPath), { recursive: true });
+        const tmp = `${targetPath}.tmp.${process.pid}.${Date.now()}`;
         fs.writeFileSync(
           tmp,
           JSON.stringify({ version: 1, tzOffsetMin: dailyCacheState.tzOffsetMin, savedAt: Date.now(), entries: dailyCacheState.entries }),
           'utf8'
         );
         try {
-          fs.renameSync(tmp, DAILY_CACHE_PATH);
+          fs.renameSync(tmp, targetPath);
         } catch {
-          fs.copyFileSync(tmp, DAILY_CACHE_PATH);
+          fs.copyFileSync(tmp, targetPath);
           fs.rmSync(tmp, { force: true });
         }
       } catch {}
@@ -817,22 +1015,25 @@
 
     async function getFallbackDailyTokens(reqDays = 14, forceRefresh = false) {
       const nDays = Math.max(1, Math.min(366, Number(reqDays) || 14));
-      ensureDailyCacheLoaded();
+      const envPaths = getActiveRuntimePaths();
+      const brainDir = envPaths.brainDir;
+      const cachePath = envPaths.dailyCachePath;
+      ensureDailyCacheLoaded(cachePath);
       const now = Date.now();
       let dirty = false;
 
       if (forceRefresh || now - dailyCacheState.lastScanAt >= 2000) {
         dailyCacheState.lastScanAt = now;
         try {
-          if (fs.existsSync(BRAIN_DIR)) {
-            const dirents = fs.readdirSync(BRAIN_DIR, { withFileTypes: true });
+          if (fs.existsSync(brainDir)) {
+            const dirents = fs.readdirSync(brainDir, { withFileTypes: true });
             const seen = new Set();
             for (const d of dirents) {
               if (!d.isDirectory() || d.name.startsWith('.')) continue;
               const convId = d.name.toLowerCase();
               if (!UUID_RE.test(convId)) continue;
               seen.add(convId);
-              const tp = path.join(BRAIN_DIR, convId, '.system_generated', 'logs', 'transcript.jsonl');
+              const tp = path.join(brainDir, convId, '.system_generated', 'logs', 'transcript.jsonl');
               let st = null;
               try {
                 if (fs.existsSync(tp)) st = fs.statSync(tp);
@@ -853,7 +1054,7 @@
             }
           }
         } catch {}
-        if (dirty) saveDailyCacheToDisk();
+        if (dirty) saveDailyCacheToDisk(cachePath);
       }
 
       const modelMap = await getFallbackModelLabelMap(false).catch(() => new Map());
@@ -1140,7 +1341,8 @@
         isThinking: false
       };
       try {
-        const tp = path.join(BRAIN_DIR, convId, '.system_generated', 'logs', 'transcript.jsonl');
+        const brainDir = getActiveRuntimePaths().brainDir;
+        const tp = path.join(brainDir, convId, '.system_generated', 'logs', 'transcript.jsonl');
         if (!fs.existsSync(tp)) return out;
         const st = fs.statSync(tp);
         // 64 KiB 分块流式读取，避免大型 transcript.jsonl 一次性读入内存
@@ -1392,7 +1594,7 @@
 
     // --- Project registry & live multi-project waitingSteps scanner ---
     let cachedProjectsRegistry = new Map();
-    let cachedProjectsScan = { dirMtimeMs: -1, checkedAt: 0 };
+    let cachedProjectsScan = { dirMtimeMs: -1, checkedAt: 0, projectsDir: '' };
     let cachedWaitingScan = { fetchedAt: 0, summaries: null, waitingProjects: [] };
 
     function extractLabelFromWorkspaceUri(uri) {
@@ -1415,25 +1617,30 @@
     }
 
     function loadProjectsRegistry() {
+      const projectsDir = getActiveRuntimePaths().projectsDir;
       const now = Date.now();
-      if (now - cachedProjectsScan.checkedAt < 2000 && cachedProjectsRegistry.size > 0) {
+      if (cachedProjectsScan.projectsDir === projectsDir && now - cachedProjectsScan.checkedAt < 2000 && cachedProjectsRegistry.size > 0) {
         return cachedProjectsRegistry;
+      }
+      if (cachedProjectsScan.projectsDir !== projectsDir) {
+        cachedProjectsScan = { dirMtimeMs: -1, checkedAt: 0, projectsDir };
+        cachedProjectsRegistry = new Map();
       }
       cachedProjectsScan.checkedAt = now;
       try {
-        if (!fs.existsSync(PROJECTS_DIR)) return cachedProjectsRegistry;
-        const dirStat = fs.statSync(PROJECTS_DIR);
+        if (!fs.existsSync(projectsDir)) return cachedProjectsRegistry;
+        const dirStat = fs.statSync(projectsDir);
         if (dirStat.mtimeMs === cachedProjectsScan.dirMtimeMs && cachedProjectsRegistry.size > 0) {
           return cachedProjectsRegistry;
         }
         cachedProjectsScan.dirMtimeMs = dirStat.mtimeMs;
         const next = new Map();
-        const files = fs.readdirSync(PROJECTS_DIR);
+        const files = fs.readdirSync(projectsDir);
         for (const f of files) {
           if (!f.toLowerCase().endsWith('.json')) continue;
           const projId = f.slice(0, -5).toLowerCase();
           if (!UUID_RE.test(projId)) continue;
-          const raw = readJsonSafe(path.join(PROJECTS_DIR, f));
+          const raw = readJsonSafe(path.join(projectsDir, f));
           if (!raw || typeof raw !== 'object') continue;
           let fallbackLabel = '';
           const resources = raw.projectResources && Array.isArray(raw.projectResources.resources)
@@ -1912,27 +2119,43 @@
         if (!entry || typeof entry !== 'object') return { ok: false };
         const convId = String(entry.convId || '').trim().toLowerCase();
         if (!convId) return { ok: false };
+        const targetLogPath = getActiveRuntimePaths().promptQuotaLogPath;
         let list = [];
         try {
-          if (fs.existsSync(PROMPT_QUOTA_LOG_PATH)) {
-            const raw = JSON.parse(fs.readFileSync(PROMPT_QUOTA_LOG_PATH, 'utf8'));
+          if (fs.existsSync(targetLogPath)) {
+            const raw = JSON.parse(fs.readFileSync(targetLogPath, 'utf8'));
             if (Array.isArray(raw)) list = raw;
           }
         } catch {}
         const nowAt = Number(entry.at) || Date.now();
-        const dup = list.some((r) => r && String(r.convId || '').toLowerCase() === convId && Math.abs((Number(r.at) || 0) - nowAt) < 15000);
+        const segId = entry.segmentId ? String(entry.segmentId).trim() : '';
+        const dup = list.some((r) => {
+          if (!r || String(r.convId || '').toLowerCase() !== convId) return false;
+          if (segId && r.segmentId) return String(r.segmentId).trim() === segId;
+          if (segId || r.segmentId) return false;
+          return Math.abs((Number(r.at) || 0) - nowAt) < 15000;
+        });
         if (!dup) {
-          list.push({
+          const rec = {
             convId,
             delta5h: typeof entry.delta5h === 'number' ? entry.delta5h : null,
             deltaWeek: typeof entry.deltaWeek === 'number' ? entry.deltaWeek : null,
             deltaTokens: Number(entry.deltaTokens) || 0,
             model: String(entry.model || ''),
             at: nowAt
-          });
+          };
+          if (entry.promptIndex) rec.promptIndex = Number(entry.promptIndex) || 0;
+          if (segId) rec.segmentId = segId;
+          if (entry.phase) rec.phase = String(entry.phase);
+          if (typeof entry.deltaMainTokens === 'number') rec.deltaMainTokens = entry.deltaMainTokens;
+          if (typeof entry.deltaSubagentTokens === 'number') rec.deltaSubagentTokens = entry.deltaSubagentTokens;
+          if (typeof entry.hadActiveChildren === 'boolean') rec.hadActiveChildren = entry.hadActiveChildren;
+          if (typeof entry.concurrentActiveConvs === 'number') rec.concurrentActiveConvs = entry.concurrentActiveConvs;
+          if (entry.source) rec.source = String(entry.source);
+          list.push(rec);
           if (list.length > 2000) list = list.slice(list.length - 2000);
-          fs.mkdirSync(path.dirname(PROMPT_QUOTA_LOG_PATH), { recursive: true });
-          fs.writeFileSync(PROMPT_QUOTA_LOG_PATH, JSON.stringify(list), 'utf8');
+          fs.mkdirSync(path.dirname(targetLogPath), { recursive: true });
+          fs.writeFileSync(targetLogPath, JSON.stringify(list), 'utf8');
         }
         return { ok: true };
       } catch (err) {
@@ -1964,27 +2187,6 @@
     }
 
     let _cachedWcvMods = null;
-    function tryRequireDistMod(name) {
-      try { return require('./' + name); } catch {}
-      const distDirs = [];
-      try {
-        if (electron && electron.app && typeof electron.app.getAppPath === 'function') {
-          const ap = electron.app.getAppPath();
-          if (ap) distDirs.push(path.join(ap, 'dist'));
-        }
-      } catch {}
-      try {
-        if (require.main && require.main.filename) {
-          distDirs.push(path.dirname(require.main.filename));
-        }
-      } catch {}
-      for (const dir of distDirs) {
-        try {
-          return require(path.join(dir, name));
-        } catch {}
-      }
-      return null;
-    }
 
     function getAntigravityWcvModules() {
       if (_cachedWcvMods) return _cachedWcvMods;
@@ -2627,75 +2829,55 @@
     });
 
     let lastRestartAttemptAt = 0;
-    // 轻量 3s 防连点；真正并发/重入防线由 restart-antigravity.ps1 的 Global\Antigravity-Restart 互斥锁兜底
     const RESTART_COOLDOWN_MS = 3000;
-    const RESTART_PS_SCRIPT = 'D:\\RJ\\ai\\总工作区\\工作区\\工具系统\\通用工具\\17_Agent脚本\\Gemini\\restart-antigravity.ps1';
 
     ipcMain.handle('neko:restart-app', async () => {
-      if (process.platform !== 'win32') {
-        return { ok: false, error: '当前仅支持 Windows 客户端重启' };
-      }
       const now = Date.now();
       const elapsed = now - lastRestartAttemptAt;
       if (lastRestartAttemptAt > 0 && elapsed < RESTART_COOLDOWN_MS) {
         const remainSec = Math.ceil((RESTART_COOLDOWN_MS - elapsed) / 1000);
         return { ok: false, error: `操作过于频繁，请 ${remainSec}s 后再试` };
       }
-      if (!fs.existsSync(RESTART_PS_SCRIPT)) {
-        return { ok: false, error: '未找到重启脚本 restart-antigravity.ps1' };
+
+      const customScript = process.platform === 'win32'
+        ? String((process.env && process.env.NEKO_RESTART_SCRIPT) || '').trim()
+        : '';
+      if (customScript) {
+        if (!fs.existsSync(customScript)) {
+          return { ok: false, error: '未找到环境变量 NEKO_RESTART_SCRIPT 指定的重启脚本' };
+        }
+        lastRestartAttemptAt = now;
+        try {
+          const child = spawn(
+            'powershell.exe',
+            ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', customScript],
+            { detached: true, stdio: 'ignore', windowsHide: true }
+          );
+          child.unref();
+          return { ok: true };
+        } catch (err) {
+          lastRestartAttemptAt = 0;
+          return { ok: false, error: `拉起重启脚本失败: ${err && err.message ? err.message : String(err)}` };
+        }
+      }
+
+      const electronApp = electron && electron.app;
+      if (!electronApp || typeof electronApp.relaunch !== 'function' || typeof electronApp.exit !== 'function') {
+        return { ok: false, error: '当前运行环境不支持应用内一键重启，请手动重启 Antigravity' };
       }
 
       lastRestartAttemptAt = now;
-      const tempDir = process.env.TEMP || process.env.TMP || os.tmpdir();
-      const logPath = path.join(tempDir, 'antigravity-restart.log');
-      let hadLog = false;
-      let prevMtimeMs = 0;
       try {
-        if (fs.existsSync(logPath)) {
-          hadLog = true;
-          prevMtimeMs = fs.statSync(logPath).mtimeMs || 0;
-        }
-      } catch {}
-
-      try {
-        const child = spawn(
-          'cmd.exe',
-          [
-            '/c',
-            'start',
-            '',
-            '/min',
-            'powershell.exe',
-            '-NoProfile',
-            '-ExecutionPolicy',
-            'Bypass',
-            '-File',
-            RESTART_PS_SCRIPT,
-            '-DelaySeconds',
-            '1'
-          ],
-          { detached: true, stdio: 'ignore', windowsHide: true }
-        );
-        child.unref();
+        electronApp.relaunch();
+        const timer = setTimeout(() => {
+          try { electronApp.exit(0); } catch {}
+        }, 120);
+        if (timer && typeof timer.unref === 'function') timer.unref();
+        return { ok: true };
       } catch (err) {
         lastRestartAttemptAt = 0;
-        return { ok: false, error: `拉起重启进程失败: ${err && err.message ? err.message : String(err)}` };
+        return { ok: false, error: `触发应用重启失败: ${err && err.message ? err.message : String(err)}` };
       }
-
-      const deadline = Date.now() + 4500;
-      while (Date.now() < deadline) {
-        await new Promise((r) => setTimeout(r, 200));
-        try {
-          if (fs.existsSync(logPath)) {
-            const curMtimeMs = fs.statSync(logPath).mtimeMs || 0;
-            if (!hadLog || curMtimeMs > prevMtimeMs || curMtimeMs >= now - 100) {
-              return { ok: true };
-            }
-          }
-        } catch {}
-      }
-
-      return { ok: false, error: '未检测到重启日志更新（PowerShell 可能未成功启动）' };
     });
   } catch (err) {
     try { console.error('[Gemini-Neko-HUD] main bridge error:', err); } catch {}

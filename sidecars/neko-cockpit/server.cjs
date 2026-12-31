@@ -4,7 +4,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { execFile } = require('node:child_process');
+const { execFile, spawn } = require('node:child_process');
 const { fileURLToPath, pathToFileURL } = require('node:url');
 
 const BIND_HOST = '127.0.0.1';
@@ -18,6 +18,7 @@ const APP_CANDIDATES = ['antigravity', 'antigravity-ide', 'antigravity-cli'];
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SENDER_UUID_RE = /\bsender=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?![/a-z0-9_-])/i;
 const CHILD_CONV_RE = /\bconversation(?:Id|_id)?["'\s:=]+([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b/i;
+const SWARM_WAIT_PARKED_RE = /(?:^|[\r\n])\s*Waiting for (?:a message that|any message posted\b)/i;
 const GIT_COMMIT_OUT_RE = /\[[\w./-]+(?:\s+\([^)]+\))?\s+([0-9a-f]{7,12})\]/g;
 
 const FALLBACK_PRELOAD_JS = `(function() {
@@ -117,6 +118,125 @@ const FALLBACK_PRELOAD_JS = `(function() {
   };
 })();`;
 
+const HUD_MARKER_BUF = Buffer.from('// ===== GEMINI_NEKO_HUD_BEGIN =====', 'utf8');
+const HUB_MAIN_MARKER_BUF = Buffer.from('AG_PLUGIN_HUB_MAIN_BEGIN', 'utf8');
+const HUB_PRELOAD_MARKER_BUF = Buffer.from('AG_PLUGIN_HUB_PRELOAD_BEGIN', 'utf8');
+
+function resolveAntigravityResourcesDir() {
+  const envDir = process.env.ANTIGRAVITY_RESOURCES_DIR;
+  if (envDir && isFile(path.join(envDir, 'app.asar'))) return envDir;
+  const candidates = [];
+  if (process.platform === 'win32') {
+    const localApp = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
+    candidates.push(
+      path.join(localApp, 'Programs', 'antigravity', 'resources'),
+      path.join(localApp, 'Programs', 'Antigravity', 'resources')
+    );
+  } else if (process.platform === 'darwin') {
+    candidates.push('/Applications/Antigravity.app/Contents/Resources');
+  } else {
+    candidates.push(
+      '/opt/Antigravity/resources',
+      '/usr/share/antigravity/resources',
+      path.join(os.homedir(), '.local', 'share', 'antigravity', 'resources')
+    );
+  }
+  for (const dir of candidates) {
+    if (isFile(path.join(dir, 'app.asar'))) return dir;
+  }
+  return '';
+}
+
+function isManagedByActivePluginHub() {
+  try {
+    const hubRoot = path.join(os.homedir(), '.ag-plugin-hub');
+    const statePath = path.join(hubRoot, 'state.json');
+    if (isFile(statePath)) {
+      const st = JSON.parse(fs.readFileSync(statePath, 'utf8'));
+      const rt = st && st.runtimeStatuses && st.runtimeStatuses[PLUGIN_ID];
+      if (rt && rt.status === 'active') return true;
+      const plug = st && st.plugins && st.plugins[PLUGIN_ID];
+      if (plug && plug.enabled !== false && isFile(path.join(hubRoot, 'plugins', PLUGIN_ID, 'hud', 'main_bridge.js'))) {
+        return true;
+      }
+    }
+  } catch {}
+  return false;
+}
+
+function readAsarHudPatchStatus(resourcesDir, options = {}) {
+  const out = {
+    resourcesDir: resourcesDir || '',
+    asarExists: false,
+    hudMainPatched: false,
+    hudPreloadPatched: false,
+    viaPluginHub: false,
+    patched: false
+  };
+  if (!resourcesDir) return out;
+  const asarPath = path.join(resourcesDir, 'app.asar');
+  if (!isFile(asarPath)) return out;
+  out.asarExists = true;
+  let fd = null;
+  try {
+    fd = fs.openSync(asarPath, 'r');
+    const prefix = Buffer.alloc(16);
+    if (fs.readSync(fd, prefix, 0, 16, 0) < 16 || prefix.readUInt32LE(0) !== 4) return out;
+    const headerSize = prefix.readUInt32LE(4);
+    const jsonSize = prefix.readUInt32LE(12);
+    if (headerSize < 8 || jsonSize <= 0 || jsonSize > headerSize - 8 || jsonSize > 16 * 1024 * 1024) return out;
+    const jsonBuf = Buffer.alloc(jsonSize);
+    if (fs.readSync(fd, jsonBuf, 0, jsonSize, 16) < jsonSize) return out;
+    const header = JSON.parse(jsonBuf.toString('utf8'));
+    const payloadStart = 8 + headerSize;
+    const getEntry = (parts) => {
+      let node = header;
+      for (const p of parts) {
+        if (!node || !node.files || !node.files[p]) return null;
+        node = node.files[p];
+      }
+      return node;
+    };
+    const readEntryBuf = (entry) => {
+      if (!entry || entry.unpacked || !Number.isSafeInteger(entry.size) || entry.size <= 0) return null;
+      const offset = Number(entry.offset);
+      if (!Number.isSafeInteger(offset) || offset < 0) return null;
+      const buf = Buffer.alloc(entry.size);
+      const read = fs.readSync(fd, buf, 0, entry.size, payloadStart + offset);
+      return read === entry.size ? buf : null;
+    };
+    const mainBuf = readEntryBuf(getEntry(['dist', 'main.js']));
+    const preloadBuf = readEntryBuf(getEntry(['dist', 'preload.js']));
+    const directMain = Boolean(mainBuf && mainBuf.includes(HUD_MARKER_BUF));
+    const directPreload = Boolean(preloadBuf && preloadBuf.includes(HUD_MARKER_BUF));
+    if (directMain && directPreload) {
+      out.hudMainPatched = true;
+      out.hudPreloadPatched = true;
+      out.patched = true;
+      return out;
+    }
+    const hubMain = Boolean(mainBuf && mainBuf.includes(HUB_MAIN_MARKER_BUF));
+    const hubPreload = Boolean(preloadBuf && preloadBuf.includes(HUB_PRELOAD_MARKER_BUF));
+    const checkHub = typeof options.isPluginHubActive === 'function' ? options.isPluginHubActive : isManagedByActivePluginHub;
+    if (hubMain && hubPreload && checkHub()) {
+      out.viaPluginHub = true;
+      out.hudMainPatched = true;
+      out.hudPreloadPatched = true;
+      out.patched = true;
+      return out;
+    }
+    out.hudMainPatched = directMain;
+    out.hudPreloadPatched = directPreload;
+    out.patched = false;
+  } catch {
+  } finally {
+    if (fd !== null) {
+      try { fs.closeSync(fd); } catch {}
+    }
+  }
+  return out;
+}
+
 function isDirectory(p) {
   try {
     return fs.statSync(p, { throwIfNoEntry: false })?.isDirectory() ?? false;
@@ -152,6 +272,41 @@ function resolveProjectsDir() {
   const envDir = process.env.ANTIGRAVITY_PROJECTS_DIR?.trim();
   if (envDir) return envDir;
   return path.join(os.homedir(), '.gemini', 'config', 'projects');
+}
+
+function resolveWslWindowsPluginDir() {
+  if (process.platform !== 'linux' || !process.env.WSL_DISTRO_NAME) return '';
+  const envDir = (process.env.AGY_WIN_PLUGIN_DIR || '').trim();
+  if (envDir && isDirectory(envDir)) return envDir;
+  const candidates = [];
+  const seen = new Set();
+  const addUserDir = (userRoot) => {
+    if (!userRoot) return;
+    const dir = path.join(userRoot, '.gemini', 'config', 'plugins', PLUGIN_ID);
+    if (seen.has(dir)) return;
+    seen.add(dir);
+    candidates.push(dir);
+  };
+  const envHints = [process.env.PWD || '', process.env.PATH || ''].join(':');
+  const re = /(\/mnt\/[a-zA-Z]\/Users\/[^:/\\]+)/g;
+  let m;
+  while ((m = re.exec(envHints)) !== null) {
+    addUserDir(m[1]);
+  }
+  try {
+    const usersRoot = '/mnt/c/Users';
+    if (isDirectory(usersRoot)) {
+      for (const ent of fs.readdirSync(usersRoot, { withFileTypes: true })) {
+        if (!ent.isDirectory()) continue;
+        if (/^(All Users|Default|Default User|Public)$/i.test(ent.name)) continue;
+        addUserDir(path.join(usersRoot, ent.name));
+      }
+    }
+  } catch {}
+  for (const dir of candidates) {
+    if (isDirectory(dir)) return dir;
+  }
+  return '';
 }
 
 function extractProjectResourcePaths(rawProject) {
@@ -1290,6 +1445,8 @@ function createEmptyEntry(convId) {
     lastStepStatus: '',
     lastStepHasToolCalls: false,
     lastStepIsCompletedReply: false,
+    lastStepIsParkedWait: false,
+    lastPlannerCalledSwarmWait: false,
     lastStepWaitKind: '',
     lastStepWaitDelayMs: 0,
     lastStepWaitToolName: '',
@@ -1417,6 +1574,7 @@ function isEntryThinking(entry, nowMs = Date.now()) {
   if (!lastAct || nowMs - lastAct > 180000) return false;
   if (entry.awaitingHandoffResponse) return true;
   if (entry.lastStepStatus === 'RUNNING') return true;
+  if (entry.lastStepType === 'GENERIC' && entry.lastStepIsParkedWait) return false;
   if (
     entry.lastStepType === 'USER_INPUT' ||
     entry.lastStepType === 'GENERIC' ||
@@ -1457,13 +1615,19 @@ function processTranscriptLine(entry, line, isFirstLine, fallbackMtimeMs = 0, st
     const sIdx = parseInt(fastStepMatch[1], 10);
     if (Number.isFinite(sIdx) && sIdx + 1 > (entry.stepCount || 0)) entry.stepCount = sIdx + 1;
   }
-  if (hasGeneric && !hasSubagentCreation) {
+  if (
+    hasGeneric &&
+    !hasSubagentCreation &&
+    !entry.lastPlannerCalledSwarmWait &&
+    !line.includes('Waiting for ')
+  ) {
     entry.lastStepType = 'GENERIC';
     entry.lastStepStatus = line.includes('"status":"RUNNING"')
       ? 'RUNNING'
       : (line.includes('"status":"ERROR"') ? 'ERROR' : 'DONE');
     entry.lastStepHasToolCalls = false;
     entry.lastStepIsCompletedReply = false;
+    entry.lastStepIsParkedWait = false;
     entry.lastStepWaitKind = '';
     entry.lastStepWaitDelayMs = 0;
     entry.lastStepWaitToolName = '';
@@ -1489,6 +1653,8 @@ function processTranscriptLine(entry, line, isFirstLine, fallbackMtimeMs = 0, st
     entry.lastStepStatus = 'ERROR';
     entry.lastStepHasToolCalls = false;
     entry.lastStepIsCompletedReply = false;
+    entry.lastStepIsParkedWait = false;
+    entry.lastPlannerCalledSwarmWait = false;
     entry.lastStepWaitKind = '';
     entry.lastStepWaitDelayMs = 0;
     entry.lastStepWaitToolName = '';
@@ -1553,6 +1719,8 @@ function processTranscriptLine(entry, line, isFirstLine, fallbackMtimeMs = 0, st
         entry.lastStepStatus = typeof obj.status === 'string' ? obj.status : 'DONE';
         entry.lastStepHasToolCalls = false;
         entry.lastStepIsCompletedReply = false;
+        entry.lastStepIsParkedWait = false;
+        entry.lastPlannerCalledSwarmWait = false;
         entry.lastStepWaitKind = '';
         entry.lastStepWaitDelayMs = 0;
         entry.lastStepWaitToolName = '';
@@ -1574,6 +1742,8 @@ function processTranscriptLine(entry, line, isFirstLine, fallbackMtimeMs = 0, st
       entry.lastStepStatus = typeof obj.status === 'string' ? obj.status : 'DONE';
       entry.lastStepHasToolCalls = false;
       entry.lastStepIsCompletedReply = false;
+      entry.lastStepIsParkedWait = false;
+      entry.lastPlannerCalledSwarmWait = false;
       entry.lastStepWaitKind = '';
       entry.lastStepWaitDelayMs = 0;
       entry.lastStepWaitToolName = '';
@@ -1639,6 +1809,8 @@ function processTranscriptLine(entry, line, isFirstLine, fallbackMtimeMs = 0, st
     entry.lastStepType = 'PLANNER_RESPONSE';
     entry.lastStepStatus = stepStatus;
     entry.lastStepHasToolCalls = hasTools;
+    entry.lastPlannerCalledSwarmWait = hasTools && obj.tool_calls.some((t) => /swarm_wait/i.test(String((t && t.name) || '')));
+    entry.lastStepIsParkedWait = false;
     entry.lastStepWaitKind = waitSpec.kind;
     entry.lastStepWaitDelayMs = waitSpec.delayMs;
     entry.lastStepWaitToolName = waitSpec.toolName || '';
@@ -1701,6 +1873,9 @@ function processTranscriptLine(entry, line, isFirstLine, fallbackMtimeMs = 0, st
         dBucket.outTok = Math.max(0, (dBucket.outTok || 0) + deltaOut);
         const deltaTot = deltaIn + deltaCache + deltaOut;
         const rawModel = typeof obj.model === 'string' && obj.model.trim() ? obj.model.trim() : '';
+        if (rawModel && entry.prompts.length > 0) {
+          entry.prompts[entry.prompts.length - 1].model = rawModel;
+        }
         if (rawModel && deltaTot !== 0) {
           dBucket.models[rawModel] = Math.max(0, (dBucket.models[rawModel] || 0) + deltaTot);
         }
@@ -1822,6 +1997,8 @@ function processTranscriptLine(entry, line, isFirstLine, fallbackMtimeMs = 0, st
     if (isRepeatStep) return false;
     if (stepIdx >= 0) entry.lastParsedStepIndex = stepIdx;
     entry.lastStepIsCompletedReply = false;
+    entry.lastStepIsParkedWait = false;
+    entry.lastPlannerCalledSwarmWait = false;
     entry.compactCount += 1;
     entry.promptsSinceLastCompact = 0;
     if (entry.lastPlannerTokens > 0) {
@@ -1869,10 +2046,20 @@ function processTranscriptLine(entry, line, isFirstLine, fallbackMtimeMs = 0, st
   }
 
   if (type === 'GENERIC' || type === 'SYSTEM_MESSAGE') {
+    const stepStatus = typeof obj.status === 'string' ? obj.status : 'DONE';
     entry.lastStepType = type === 'GENERIC' ? 'GENERIC' : 'SYSTEM_MESSAGE';
-    entry.lastStepStatus = typeof obj.status === 'string' ? obj.status : 'DONE';
+    entry.lastStepStatus = stepStatus;
     entry.lastStepHasToolCalls = false;
     entry.lastStepIsCompletedReply = false;
+    if (type === 'GENERIC') {
+      const isParkedText = SWARM_WAIT_PARKED_RE.test(content.trim());
+      entry.lastStepIsParkedWait = Boolean(
+        (entry.lastPlannerCalledSwarmWait || isParkedText) && stepStatus !== 'RUNNING'
+      );
+    } else {
+      entry.lastStepIsParkedWait = false;
+      entry.lastPlannerCalledSwarmWait = false;
+    }
     entry.lastStepWaitKind = '';
     entry.lastStepWaitDelayMs = 0;
     entry.lastStepWaitToolName = '';
@@ -2694,6 +2881,11 @@ function resolveLanguageServerBinary(appDataDir) {
     return '';
   }
 
+  const envAgentApi = (process.env.ANTIGRAVITY_AGENTAPI_EXE || '').trim();
+  if (envAgentApi && isFile(envAgentApi) && path.basename(envAgentApi).toLowerCase().includes('language_server')) {
+    return envAgentApi;
+  }
+
   for (const d of candidateDirs) {
     const nixBin = path.join(d, 'bin', 'agentapi');
     if (isFile(nixBin)) {
@@ -2704,6 +2896,26 @@ function resolveLanguageServerBinary(appDataDir) {
       } catch {}
     }
   }
+
+  try {
+    const serverBinRoot = path.join(os.homedir(), '.antigravity-server', 'bin');
+    if (isDirectory(serverBinRoot)) {
+      const versionBins = [];
+      for (const ent of fs.readdirSync(serverBinRoot, { withFileTypes: true })) {
+        if (!ent.isDirectory()) continue;
+        const cand = path.join(serverBinRoot, ent.name, 'language_server');
+        if (isFile(cand)) {
+          let mtimeMs = 0;
+          try { mtimeMs = fs.statSync(cand).mtimeMs || 0; } catch {}
+          versionBins.push({ cand, mtimeMs });
+        }
+      }
+      if (versionBins.length > 0) {
+        versionBins.sort((a, b) => b.mtimeMs - a.mtimeMs);
+        return versionBins[0].cand;
+      }
+    }
+  } catch {}
 
   const linuxCandidates = [
     '/opt/Antigravity/resources/bin/language_server_linux_x64',
@@ -3362,6 +3574,7 @@ class AgyCockpitServer {
   constructor(options = {}) {
     this.appDataDir = options.appDataDir || resolveAppDataDir();
     this.brainDir = options.brainDir || path.join(this.appDataDir, 'brain');
+    this.customDataDir = Boolean(options.dataDir);
     this.dataDir = options.dataDir || resolveDataDir(this.appDataDir);
     this.projectsDir = options.projectsDir || resolveProjectsDir();
     this.uiHtmlPath = options.uiHtmlPath || path.join(__dirname, 'ui.html');
@@ -3430,6 +3643,8 @@ class AgyCockpitServer {
     this.accountQuotasMap = this.loadAccountQuotas();
     this.initialBootScanDone = false;
     this.turnBaselines = this.loadTurnBaselines();
+    this.lastCompletedTurnByConv = new Map();
+    this.lastClosedPromptByConv = new Map();
     this.turnQuotaSyncInFlight = false;
 
     this.diagnosticsState = null;
@@ -3447,6 +3662,9 @@ class AgyCockpitServer {
     this.lastPluginUpdateSig = '';
     this.cachedInstallMeta = null;
     this.restartingForUpdate = false;
+    this.hudPatchState = null;
+    this.lastHudPatchCheckMs = 0;
+    this.hudRepatchInProgress = false;
 
     this.indexCachePath = path.join(this.dataDir, 'index_cache.json');
     this.metadataCachePath = path.join(this.dataDir, 'metadata_cache.json');
@@ -3627,6 +3845,8 @@ class AgyCockpitServer {
               item.lastStepStatus = item.lastStepStatus || '';
               item.lastStepHasToolCalls = Boolean(item.lastStepHasToolCalls);
               item.lastStepIsCompletedReply = Boolean(item.lastStepIsCompletedReply);
+              item.lastStepIsParkedWait = Boolean(item.lastStepIsParkedWait);
+              item.lastPlannerCalledSwarmWait = Boolean(item.lastPlannerCalledSwarmWait);
               item.lastStepWaitKind = item.lastStepWaitKind || '';
               item.lastStepWaitDelayMs = item.lastStepWaitDelayMs || 0;
               item.lastStepWaitToolName = item.lastStepWaitToolName || '';
@@ -3898,6 +4118,7 @@ class AgyCockpitServer {
             annotTitle,
             stepCount: Number(summary.stepCount) || 0,
             status: st,
+            hasActiveChildren: Boolean(summary.hasActiveChildren),
             waitingSteps,
             lastModifiedMs: summary.lastModifiedTime ? (Date.parse(summary.lastModifiedTime) || 0) : 0
           });
@@ -5187,17 +5408,798 @@ class AgyCockpitServer {
       this.lastQuotaSignature = signature;
       this.stateVersion += 1;
     }
+    if (quota && quota.source === 'quota_summary') {
+      this.recordQuotaHistorySnapshot(quota);
+    }
   }
 
   getQuotaStoragePaths() {
+    if (this.customDataDir) {
+      return {
+        baselinesPath: path.join(this.dataDir, 'turn_baselines.json'),
+        logPath: path.join(this.dataDir, 'prompt_quota_log.json'),
+        accountQuotasPath: path.join(this.dataDir, 'account_quotas.json'),
+        historyPath: path.join(this.dataDir, 'quota_history.json'),
+        resetGeminiCachePath: path.join(this.dataDir, 'resetgemini_cache.json')
+      };
+    }
     const pluginRoot = path.resolve(__dirname, '..', '..');
     const fallbackRoot = path.join(os.homedir(), '.gemini', 'config', 'plugins', 'gemini-neko-cockpit');
     const root = fs.existsSync(pluginRoot) ? pluginRoot : fallbackRoot;
     return {
       baselinesPath: path.join(root, 'turn_baselines.json'),
       logPath: path.join(root, 'prompt_quota_log.json'),
-      accountQuotasPath: path.join(fallbackRoot, 'account_quotas.json')
+      accountQuotasPath: path.join(fallbackRoot, 'account_quotas.json'),
+      historyPath: path.join(root, 'quota_history.json'),
+      resetGeminiCachePath: path.join(root, 'resetgemini_cache.json')
     };
+  }
+
+  decodeXmlEntities(str) {
+    return String(str || '')
+      .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+      .replace(/&amp;/g, '&')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"')
+      .replace(/&apos;/g, "'")
+      .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
+      .trim();
+  }
+
+  parseResetGeminiRss(xmlText) {
+    const items = [];
+    const itemRe = /<item\b[^>]*>([\s\S]*?)<\/item>/gi;
+    let m;
+    while ((m = itemRe.exec(String(xmlText || ''))) !== null) {
+      const block = m[1];
+      const getTag = (tag) => {
+        const tm = new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)<\\/${tag}>`, 'i').exec(block);
+        return tm ? this.decodeXmlEntities(tm[1]) : '';
+      };
+      const category = getTag('category').toLowerCase();
+      if (category !== 'reset') continue;
+      const pubDateStr = getTag('pubDate');
+      const ts = Date.parse(pubDateStr);
+      if (!Number.isFinite(ts) || ts <= 0) continue;
+      const title = getTag('title');
+      const link = getTag('link');
+      const desc = getTag('description');
+      const firstLine = desc.split(/\r?\n/).map((l) => l.trim()).find(Boolean) || title;
+      items.push({
+        ts,
+        title: title || 'Gemini Quota Reset',
+        link: link || 'https://resetgemini.com/',
+        summary: firstLine.slice(0, 140),
+        source: 'resetgemini'
+      });
+    }
+    items.sort((a, b) => a.ts - b.ts);
+    return items;
+  }
+
+  async fetchResetGeminiResets(forceRefresh = false) {
+    const { resetGeminiCachePath } = this.getQuotaStoragePaths();
+
+    if (!this._resetGeminiCache) {
+      try {
+        if (fs.existsSync(resetGeminiCachePath)) {
+          const parsed = JSON.parse(fs.readFileSync(resetGeminiCachePath, 'utf8'));
+          if (parsed && Array.isArray(parsed.events)) {
+            this._resetGeminiCache = parsed;
+          }
+        }
+      } catch {}
+    }
+
+    // Only fetch over network when explicitly triggered (plugin boot/restart or suspected quota reset)
+    if (!forceRefresh && this._resetGeminiCache && Array.isArray(this._resetGeminiCache.events)) {
+      return this._resetGeminiCache.events;
+    }
+    if (this.customDataDir || process.env.NEKO_DISABLE_EXTERNAL_FETCH === '1') {
+      return (this._resetGeminiCache && this._resetGeminiCache.events) || [];
+    }
+
+    if (this._resetGeminiPromise) return this._resetGeminiPromise;
+    this._resetGeminiPromise = (async () => {
+      const ac = new AbortController();
+      this._resetGeminiAbort = ac;
+      const timer = setTimeout(() => { try { ac.abort(); } catch {} }, 8000);
+      if (timer && typeof timer.unref === 'function') timer.unref();
+      try {
+        const res = await fetch('https://resetgemini.com/rss.xml', {
+          headers: { 'User-Agent': 'gemini-neko-cockpit' },
+          signal: ac.signal
+        });
+        if (res.ok) {
+          const xml = await res.text();
+          const events = this.parseResetGeminiRss(xml);
+          if (events.length > 0) {
+            this._resetGeminiCache = { fetchedAtMs: Date.now(), events };
+            try {
+              fs.mkdirSync(path.dirname(resetGeminiCachePath), { recursive: true });
+              fs.writeFileSync(resetGeminiCachePath, JSON.stringify(this._resetGeminiCache), 'utf8');
+            } catch {}
+            return events;
+          }
+        }
+      } catch {} finally {
+        clearTimeout(timer);
+        if (this._resetGeminiAbort === ac) this._resetGeminiAbort = null;
+        this._resetGeminiPromise = null;
+      }
+      return (this._resetGeminiCache && this._resetGeminiCache.events) || [];
+    })();
+    return this._resetGeminiPromise;
+  }
+
+  normalizePoolKey(labelOrKey) {
+    const s = String(labelOrKey || '').toLowerCase();
+    if (/claude|gpt|anthropic|openai/.test(s)) return 'claude';
+    return 'gemini';
+  }
+
+  ensureQuotaHistoryLoaded() {
+    if (this._quotaHistory) return this._quotaHistory;
+    const { historyPath } = this.getQuotaStoragePaths();
+    let store = { version: 1, seededFromUsageMonitor: false, pools: {} };
+    try {
+      if (fs.existsSync(historyPath)) {
+        const parsed = JSON.parse(fs.readFileSync(historyPath, 'utf8'));
+        if (parsed && typeof parsed === 'object' && parsed.pools && typeof parsed.pools === 'object') {
+          store = parsed;
+        }
+      }
+    } catch {}
+
+    if (!store.seededFromUsageMonitor && !this.customDataDir) {
+      const umPath = path.join(
+        os.homedir(),
+        '.gemini',
+        'antigravity',
+        'sidecar_data',
+        'usage-monitor',
+        'panel',
+        'data',
+        'account_quota_history.json'
+      );
+      try {
+        if (fs.existsSync(umPath)) {
+          const um = JSON.parse(fs.readFileSync(umPath, 'utf8'));
+          const accounts = um && um.accounts && typeof um.accounts === 'object' ? Object.values(um.accounts) : [];
+          let bestAcc = null;
+          let bestScore = -1;
+          for (const acc of accounts) {
+            if (!acc || !acc.pools) continue;
+            let latestTs = Number(acc.updatedAtMs) || 0;
+            let totalPts = 0;
+            for (const p of Object.values(acc.pools)) {
+              const pts = Array.isArray(p && p.points) ? p.points : [];
+              totalPts += pts.length;
+              if (pts.length > 0) latestTs = Math.max(latestTs, Number(pts[pts.length - 1][0]) || 0);
+            }
+            const score = latestTs + totalPts * 1000;
+            if (score > bestScore) {
+              bestScore = score;
+              bestAcc = acc;
+            }
+          }
+          if (bestAcc && bestAcc.pools) {
+            for (const [pName, pObj] of Object.entries(bestAcc.pools)) {
+              const pKey = this.normalizePoolKey(pName);
+              const pts = Array.isArray(pObj && pObj.points) ? pObj.points : [];
+              if (pts.length === 0) continue;
+              if (!store.pools[pKey]) {
+                store.pools[pKey] = {
+                  label: pKey === 'claude' ? 'Claude & GPT' : 'Gemini Models',
+                  points: []
+                };
+              }
+              const existing = store.pools[pKey].points;
+              const seenTs = new Set(existing.map((x) => Number(x[0]) || 0));
+              for (const pt of pts) {
+                if (!Array.isArray(pt) || pt.length < 3) continue;
+                const ts = Math.round(Number(pt[0]) || 0);
+                if (!ts || seenTs.has(ts)) continue;
+                const rem5 = typeof pt[1] === 'number' && Number.isFinite(pt[1]) ? Math.round(pt[1] * 10) / 10 : null;
+                const remW = typeof pt[2] === 'number' && Number.isFinite(pt[2]) ? Math.round(pt[2] * 10) / 10 : null;
+                existing.push([ts, rem5, remW, 0, 0]);
+                seenTs.add(ts);
+              }
+              existing.sort((a, b) => a[0] - b[0]);
+            }
+          }
+          store.seededFromUsageMonitor = true;
+          this._quotaHistory = store;
+          this.saveQuotaHistory();
+          return store;
+        }
+      } catch {}
+    }
+
+    this._quotaHistory = store;
+    return store;
+  }
+
+  saveQuotaHistory() {
+    if (!this._quotaHistory) return;
+    try {
+      const { historyPath } = this.getQuotaStoragePaths();
+      fs.mkdirSync(path.dirname(historyPath), { recursive: true });
+      const tmp = historyPath + '.tmp';
+      fs.writeFileSync(tmp, JSON.stringify(this._quotaHistory), 'utf8');
+      fs.renameSync(tmp, historyPath);
+    } catch {}
+  }
+
+  recordQuotaHistorySnapshot(quota) {
+    if (!quota || !Array.isArray(quota.groups) || quota.groups.length === 0) return;
+    const store = this.ensureQuotaHistoryLoaded();
+    const now = Date.now();
+    const cutoff = now - 180 * 24 * 3600 * 1000;
+    let changed = false;
+
+    for (const grp of quota.groups) {
+      if (!grp || !Array.isArray(grp.buckets)) continue;
+      const pKey = this.normalizePoolKey(grp.key || grp.label);
+      const b5 = grp.buckets.find((b) => b && b.windowKind === '5h');
+      const bW = grp.buckets.find((b) => b && b.windowKind === 'weekly');
+      const rem5 = b5 && typeof b5.remainingPct === 'number' ? Math.round(b5.remainingPct * 10) / 10 : null;
+      const remW = bW && typeof bW.remainingPct === 'number' ? Math.round(bW.remainingPct * 10) / 10 : null;
+      const rst5 = b5 && typeof b5.resetMs === 'number' ? b5.resetMs : 0;
+      const rstW = bW && typeof bW.resetMs === 'number' ? bW.resetMs : 0;
+      if (rem5 === null || remW === null) continue;
+
+      if (!store.pools[pKey]) {
+        store.pools[pKey] = {
+          label: grp.label || (pKey === 'claude' ? 'Claude & GPT' : 'Gemini Models'),
+          points: []
+        };
+      }
+      const pts = store.pools[pKey].points;
+      const last = pts.length > 0 ? pts[pts.length - 1] : null;
+      const dt = last ? now - (Number(last[0]) || 0) : Infinity;
+      const diff5 = last && rem5 !== null && last[1] !== null ? Math.abs(rem5 - last[1]) : (last && rem5 !== last[1] ? 1 : 0);
+      const diffW = last && remW !== null && last[2] !== null ? Math.abs(remW - last[2]) : (last && remW !== last[2] ? 1 : 0);
+      const rstShift = last && rstW > 0 && Number(last[4]) > 0 ? Math.abs(rstW - Number(last[4])) > 3600 * 1000 : false;
+
+      if (pKey === 'gemini' && last && typeof last[2] === 'number' && remW !== null) {
+        const prevW = last[2];
+        const suspectedReset = (prevW < 97 && remW >= 98.5 && (remW - prevW >= 4)) ||
+          (prevW < 85 && remW >= 88 && (remW - prevW >= 15)) ||
+          (rstShift && remW >= 98.5 && prevW < 99);
+        if (suspectedReset && (!this._lastSuspectedResetFetchMs || now - this._lastSuspectedResetFetchMs > 5 * 60 * 1000)) {
+          this._lastSuspectedResetFetchMs = now;
+          void this.fetchResetGeminiResets(true);
+        }
+      }
+
+      if (!last || dt >= 5 * 60 * 1000 || diff5 >= 0.1 || diffW >= 0.1 || rstShift) {
+        pts.push([now, rem5, remW, rst5, rstW]);
+        if (pts.length > 100 && pts[0][0] < cutoff) {
+          const idx = pts.findIndex((p) => p[0] >= cutoff);
+          if (idx > 0) pts.splice(0, idx);
+        }
+        changed = true;
+      }
+    }
+
+    if (changed) {
+      this.saveQuotaHistory();
+    }
+  }
+
+  cleanQuotaSeriesGlitches(points) {
+    if (!Array.isArray(points) || points.length === 0) return [];
+    const valid = points.filter((p) => Array.isArray(p) && typeof p[1] === 'number' && typeof p[2] === 'number');
+    if (valid.length < 3) return valid;
+    const out = [];
+    for (let i = 0; i < valid.length; i++) {
+      const cur = valid[i];
+      const prev = out.length > 0 ? out[out.length - 1] : null;
+      const next = i + 1 < valid.length ? valid[i + 1] : null;
+      if (prev && next) {
+        const jumpedUp = (cur[2] - prev[2] >= 5) && cur[2] >= 98.5;
+        const droppedBack = Math.abs(next[2] - prev[2]) <= 3.5 && (next[0] - cur[0] <= 20 * 60 * 1000);
+        if (jumpedUp && droppedBack) {
+          continue;
+        }
+      }
+      out.push(cur);
+    }
+    return out;
+  }
+
+  detectQuotaResetEvents(points) {
+    const resets = [];
+    const cleaned = this.cleanQuotaSeriesGlitches(points);
+    if (!Array.isArray(cleaned) || cleaned.length < 2) return resets;
+    let lastCycleStartMs = 0;
+    let lastResetTs = 0;
+    let cycleMinWeek = 100;
+    let prevRemW = null;
+    let prevExpectedResetMs = 0;
+
+    for (let i = 0; i < cleaned.length; i++) {
+      const [ts, , remW, , rstW] = cleaned[i];
+      if (typeof remW !== 'number') continue;
+
+      if (lastCycleStartMs === 0) {
+        lastCycleStartMs = ts;
+        cycleMinWeek = remW;
+      } else if (remW < cycleMinWeek) {
+        cycleMinWeek = remW;
+      }
+
+      const jumpedToFull = prevRemW !== null && (
+        (prevRemW < 97 && remW >= 98.5 && (remW - prevRemW >= 4)) ||
+        (prevRemW < 85 && remW >= 88 && (remW - prevRemW >= 15))
+      );
+      const expectedShiftToFull = prevExpectedResetMs > 0 && rstW > 0 && (rstW - prevExpectedResetMs > 24 * 3600 * 1000) && remW >= 98.5 && prevRemW !== null && prevRemW < 99;
+
+      if ((jumpedToFull || expectedShiftToFull) && (!lastResetTs || (ts - lastResetTs >= 6 * 3600 * 1000))) {
+        let snappedBack = false;
+        for (let j = i + 1; j < cleaned.length && (cleaned[j][0] - ts) <= 45 * 60 * 1000; j++) {
+          if (typeof cleaned[j][2] === 'number' && Math.abs(cleaned[j][2] - prevRemW) <= 3.5) {
+            snappedBack = true;
+            break;
+          }
+        }
+        if (snappedBack) {
+          prevRemW = remW;
+          continue;
+        }
+
+        const elapsedMs = lastCycleStartMs > 0 ? Math.max(0, ts - lastCycleStartMs) : 0;
+        let isSudden = false;
+        if (prevExpectedResetMs > 0 && ts < prevExpectedResetMs - 3 * 3600 * 1000) {
+          isSudden = true;
+        } else if (elapsedMs > 0 && elapsedMs < 6.2 * 24 * 3600 * 1000 && resets.length > 0) {
+          isSudden = true;
+        } else if (elapsedMs > 0 && elapsedMs < 5.5 * 24 * 3600 * 1000 && cycleMinWeek < 85) {
+          isSudden = true;
+        }
+        resets.push({
+          ts,
+          type: isSudden ? 'sudden' : 'weekly',
+          fromPct: prevRemW,
+          toPct: remW,
+          elapsedMs,
+          expectedResetMs: prevExpectedResetMs || 0
+        });
+        lastCycleStartMs = ts;
+        lastResetTs = ts;
+        cycleMinWeek = remW;
+      }
+
+      prevRemW = remW;
+      if (rstW > 0) prevExpectedResetMs = rstW;
+    }
+    return resets;
+  }
+
+  async handleQuotaHistoryRequest(query = {}) {
+    const store = this.ensureQuotaHistoryLoaded();
+    const rawRange = String(query.range || '7d');
+    const rangeMap = { today: '24h', week: '7d', month: '30d' };
+    const normRange = rangeMap[rawRange] || rawRange;
+    const allowedRanges = new Set(['cycle', '24h', '7d', '14d', '30d', 'all', 'custom']);
+    const range = allowedRanges.has(normRange) ? normRange : '7d';
+    const poolKeys = Object.keys(store.pools || {});
+    const reqPool = this.normalizePoolKey(query.pool || (poolKeys.includes('gemini') ? 'gemini' : (poolKeys[0] || 'gemini')));
+    const poolObj = (store.pools && store.pools[reqPool]) || { label: reqPool === 'claude' ? 'Claude & GPT' : 'Gemini Models', points: [] };
+    const rawPts = Array.isArray(poolObj.points) ? poolObj.points : [];
+    const allPts = this.cleanQuotaSeriesGlitches(rawPts);
+
+    const now = Date.now();
+    const localResets = this.detectQuotaResetEvents(allPts);
+    const officialEvents = reqPool === 'gemini'
+      ? await this.fetchResetGeminiResets(false)
+      : [];
+
+    const activeGrpPre = this.cachedQuota && Array.isArray(this.cachedQuota.groups)
+      ? this.cachedQuota.groups.find((g) => this.normalizePoolKey(g.key || g.label) === reqPool)
+      : null;
+    const bWPre = activeGrpPre && Array.isArray(activeGrpPre.buckets) ? activeGrpPre.buckets.find((b) => b.windowKind === 'weekly') : null;
+    const curResetWeekMs = bWPre && typeof bWPre.resetMs === 'number' ? bWPre.resetMs : 0;
+
+    let windowStartMs = now - 7 * 24 * 3600 * 1000;
+    let windowEndMs = now;
+    if (range === 'cycle') {
+      const lastLocalResetTs = localResets.length > 0 ? localResets[localResets.length - 1].ts : 0;
+      const cycleFromReset = curResetWeekMs > now ? (curResetWeekMs - 7 * 24 * 3600 * 1000) : 0;
+      windowStartMs = Math.max(lastLocalResetTs, cycleFromReset) || (now - 7 * 24 * 3600 * 1000);
+    } else if (range === '24h') {
+      windowStartMs = now - 24 * 3600 * 1000;
+    } else if (range === '14d') {
+      windowStartMs = now - 14 * 24 * 3600 * 1000;
+    } else if (range === '30d') {
+      windowStartMs = now - 30 * 24 * 3600 * 1000;
+    } else if (range === 'all') {
+      windowStartMs = allPts.length > 0 ? allPts[0][0] : (now - 30 * 24 * 3600 * 1000);
+    } else if (range === 'custom') {
+      const s = Number(query.startMs);
+      const e = Number(query.endMs);
+      if (Number.isFinite(s) && s > 0) windowStartMs = s;
+      if (Number.isFinite(e) && e > windowStartMs) windowEndMs = Math.min(now, e);
+    }
+
+    const mergedResets = [];
+    const matchedOfficialIdx = new Set();
+    for (const lr of localResets) {
+      let matched = null;
+      for (let oi = 0; oi < officialEvents.length; oi++) {
+        const oe = officialEvents[oi];
+        if (lr.ts >= oe.ts - 6 * 3600 * 1000 && lr.ts <= oe.ts + 36 * 3600 * 1000) {
+          matched = oe;
+          matchedOfficialIdx.add(oi);
+          break;
+        }
+      }
+      if (matched) {
+        mergedResets.push({
+          ts: matched.ts,
+          observedTs: lr.ts,
+          type: 'sudden',
+          source: 'resetgemini',
+          title: matched.title,
+          summary: matched.summary,
+          link: matched.link,
+          fromPct: lr.fromPct,
+          toPct: lr.toPct,
+          elapsedMs: lr.elapsedMs
+        });
+      } else {
+        mergedResets.push({ ...lr, source: 'local' });
+      }
+    }
+    for (let oi = 0; oi < officialEvents.length; oi++) {
+      if (matchedOfficialIdx.has(oi)) continue;
+      const oe = officialEvents[oi];
+      if (oe.ts >= windowStartMs && oe.ts <= windowEndMs) {
+        mergedResets.push({
+          ts: oe.ts,
+          type: 'sudden',
+          source: 'resetgemini',
+          title: oe.title,
+          summary: oe.summary,
+          link: oe.link,
+          fromPct: null,
+          toPct: 100,
+          elapsedMs: 0
+        });
+      }
+    }
+    mergedResets.sort((a, b) => a.ts - b.ts);
+    const allResets = mergedResets;
+    const inWindow = allPts.filter((p) => p[0] >= windowStartMs && p[0] <= windowEndMs);
+    const prevBefore = range === 'cycle' ? [] : allPts.filter((p) => p[0] < windowStartMs).slice(-1);
+    const seriesRaw = prevBefore.length > 0 && inWindow.length > 0
+      ? [[windowStartMs, prevBefore[0][1], prevBefore[0][2], prevBefore[0][3], prevBefore[0][4]], ...inWindow]
+      : inWindow;
+
+    const windowResets = allResets.filter((r) => r.ts >= windowStartMs && r.ts <= windowEndMs);
+    const resetTsSet = new Set();
+    for (const r of windowResets) {
+      resetTsSet.add(r.ts);
+      if (r.observedTs) resetTsSet.add(r.observedTs);
+    }
+
+    let weekDropTotal = 0;
+    let fiveHDropTotal = 0;
+    let minWeek = null;
+    let min5h = null;
+    let peak5hUsed = 0;
+    let runningLowW = null;
+    let runningLow5 = null;
+    for (const p of seriesRaw) {
+      const ts = p[0];
+      const r5 = typeof p[1] === 'number' ? p[1] : null;
+      const rW = typeof p[2] === 'number' ? p[2] : null;
+      if (rW !== null) {
+        if (minWeek === null || rW < minWeek) minWeek = rW;
+        if (resetTsSet.has(ts)) {
+          if (rW < 100) weekDropTotal += (100 - rW);
+          runningLowW = rW;
+        } else if (runningLowW === null) {
+          runningLowW = rW;
+        } else if (rW < runningLowW) {
+          weekDropTotal += (runningLowW - rW);
+          runningLowW = rW;
+        }
+      }
+      if (r5 !== null) {
+        if (min5h === null || r5 < min5h) min5h = r5;
+        const used5 = Math.max(0, 100 - r5);
+        if (used5 > peak5hUsed) peak5hUsed = used5;
+        if (runningLow5 === null) {
+          runningLow5 = r5;
+        } else if (r5 < runningLow5) {
+          fiveHDropTotal += (runningLow5 - r5);
+          runningLow5 = r5;
+        } else if (r5 - runningLow5 >= 3) {
+          runningLow5 = r5;
+        }
+      }
+    }
+    let sampled = seriesRaw;
+    const maxPts = 180;
+    if (seriesRaw.length > maxPts) {
+      const step = (seriesRaw.length - 1) / (maxPts - 1);
+      const keep = new Set([0, seriesRaw.length - 1]);
+      for (let k = 0; k < maxPts; k++) keep.add(Math.round(k * step));
+      for (let i = 0; i < seriesRaw.length; i++) {
+        if (resetTsSet.has(seriesRaw[i][0])) {
+          keep.add(i);
+          if (i > 0) keep.add(i - 1);
+        }
+      }
+      sampled = [...keep].sort((a, b) => a - b).map((i) => seriesRaw[i]);
+    }
+
+    const activeGrp = this.cachedQuota && Array.isArray(this.cachedQuota.groups)
+      ? this.cachedQuota.groups.find((g) => this.normalizePoolKey(g.key || g.label) === reqPool)
+      : null;
+    const b5 = activeGrp && Array.isArray(activeGrp.buckets) ? activeGrp.buckets.find((b) => b.windowKind === '5h') : null;
+    const bW = activeGrp && Array.isArray(activeGrp.buckets) ? activeGrp.buckets.find((b) => b.windowKind === 'weekly') : null;
+    const lastPt = allPts.length > 0 ? allPts[allPts.length - 1] : null;
+
+    const dailyTimeline = this.buildQuotaDailyTimeline(allPts, allResets);
+    const weeklyTimeline = this.buildQuotaWeeklyTimeline(allPts, allResets);
+
+    return {
+      ok: true,
+      pool: reqPool,
+      poolLabel: poolObj.label || reqPool,
+      pools: (poolKeys.length > 0 ? poolKeys : ['gemini']).map((k) => ({
+        key: k,
+        label: (store.pools[k] && store.pools[k].label) || k,
+        count: (store.pools[k] && Array.isArray(store.pools[k].points)) ? store.pools[k].points.length : 0
+      })),
+      range,
+      windowStartMs,
+      windowEndMs,
+      earliestTs: allPts.length > 0 ? allPts[0][0] : 0,
+      totalStoredPoints: allPts.length,
+      current: {
+        rem5h: b5 && typeof b5.remainingPct === 'number' ? b5.remainingPct : (lastPt ? lastPt[1] : null),
+        remWeek: bW && typeof bW.remainingPct === 'number' ? bW.remainingPct : (lastPt ? lastPt[2] : null),
+        reset5hMs: b5 && typeof b5.resetMs === 'number' ? b5.resetMs : 0,
+        resetWeekMs: bW && typeof bW.resetMs === 'number' ? bW.resetMs : 0
+      },
+      summary: {
+        weekDropTotal: Math.round(weekDropTotal * 10) / 10,
+        fiveHDropTotal: Math.round(fiveHDropTotal * 10) / 10,
+        minWeek: minWeek !== null ? Math.round(minWeek * 10) / 10 : null,
+        peak5hUsed: Math.round(peak5hUsed * 10) / 10,
+        weeklyResetCount: windowResets.filter((r) => r.type === 'weekly').length,
+        suddenResetCount: windowResets.filter((r) => r.type === 'sudden').length
+      },
+      points: sampled.map((p) => ({ ts: p[0], rem5h: p[1], remWeek: p[2] })),
+      resets: windowResets,
+      allResetsCount: allResets.length,
+      dailyTimeline,
+      weeklyTimeline,
+      groups: (this.cachedQuota && Array.isArray(this.cachedQuota.groups)) ? this.cachedQuota.groups : []
+    };
+  }
+
+  localDateKeyFromMs(ts) {
+    const d = new Date(ts);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
+  calcFiveHDropForPoints(pts) {
+    let drop = 0;
+    let low5 = null;
+    for (const p of pts) {
+      const r5 = typeof p[1] === 'number' ? p[1] : null;
+      if (r5 === null) continue;
+      if (low5 === null) {
+        low5 = r5;
+      } else if (r5 < low5) {
+        drop += (low5 - r5);
+        low5 = r5;
+      } else if (r5 - low5 >= 3) {
+        low5 = r5;
+      }
+    }
+    return Math.round(drop * 10) / 10;
+  }
+
+  buildQuotaDailyTimeline(allPts, allResets) {
+    if (!Array.isArray(allPts) || allPts.length === 0) return [];
+    const firstTs = allPts[0][0];
+    const lastTs = Math.max(Date.now(), allPts[allPts.length - 1][0]);
+
+    const ptsByDate = new Map();
+    for (const p of allPts) {
+      const dk = this.localDateKeyFromMs(p[0]);
+      if (!ptsByDate.has(dk)) ptsByDate.set(dk, []);
+      ptsByDate.get(dk).push(p);
+    }
+
+    const relevantResets = (Array.isArray(allResets) ? allResets : [])
+      .filter((r) => r && (r.observedTs || r.ts) >= firstTs)
+      .sort((a, b) => (a.observedTs || a.ts) - (b.observedTs || b.ts));
+    const resetsByDate = new Map();
+    for (const r of relevantResets) {
+      const effTs = r.observedTs || r.ts;
+      const dk = this.localDateKeyFromMs(effTs);
+      if (!resetsByDate.has(dk)) resetsByDate.set(dk, []);
+      resetsByDate.get(dk).push({ ...r, effTs });
+    }
+
+    const itemsAsc = [];
+    const curDay = new Date(firstTs);
+    curDay.setHours(0, 0, 0, 0);
+    const endDay = new Date(lastTs);
+    endDay.setHours(0, 0, 0, 0);
+
+    let carryRemW = typeof allPts[0][2] === 'number' ? allPts[0][2] : 100;
+    const round1 = (v) => Math.round(v * 10) / 10;
+
+    while (curDay.getTime() <= endDay.getTime()) {
+      const dk = this.localDateKeyFromMs(curDay.getTime());
+      const dayPts = ptsByDate.get(dk) || [];
+      const dayResets = resetsByDate.get(dk) || [];
+
+      if (dayResets.length === 0) {
+        const startRem = round1(carryRemW);
+        let minDayW = startRem;
+        for (const p of dayPts) {
+          if (typeof p[2] === 'number' && p[2] < minDayW) minDayW = p[2];
+        }
+        const endRem = round1(Math.max(0, Math.min(startRem, minDayW)));
+        const usedWeek = round1(Math.max(0, startRem - endRem));
+        const used5h = this.calcFiveHDropForPoints(dayPts);
+        itemsAsc.push({
+          kind: 'day',
+          dateKey: dk,
+          label: dk.slice(5).replace('-', '/'),
+          startRem,
+          endRem,
+          usedWeek,
+          used5h,
+          hasData: dayPts.length > 0
+        });
+        carryRemW = endRem;
+      } else {
+        let cursorIdx = 0;
+        for (let ri = 0; ri < dayResets.length; ri++) {
+          const r = dayResets[ri];
+          const beforePts = [];
+          while (cursorIdx < dayPts.length && dayPts[cursorIdx][0] < r.effTs) {
+            beforePts.push(dayPts[cursorIdx]);
+            cursorIdx += 1;
+          }
+          if (beforePts.length > 0) {
+            const startRem = round1(carryRemW);
+            let minSegW = startRem;
+            for (const p of beforePts) {
+              if (typeof p[2] === 'number' && p[2] < minSegW) minSegW = p[2];
+            }
+            const endRem = round1(Math.max(0, Math.min(startRem, minSegW)));
+            const usedWeek = round1(Math.max(0, startRem - endRem));
+            itemsAsc.push({
+              kind: 'day',
+              dateKey: dk,
+              label: dk.slice(5).replace('-', '/') + ' 重置前',
+              startRem,
+              endRem,
+              usedWeek,
+              used5h: this.calcFiveHDropForPoints(beforePts),
+              hasData: true
+            });
+            carryRemW = endRem;
+          }
+          itemsAsc.push({
+            kind: 'reset',
+            dateKey: dk,
+            ts: r.ts,
+            type: r.type,
+            source: r.source || 'local',
+            title: r.title || '',
+            summary: r.summary || '',
+            link: r.link || '',
+            fromPct: typeof r.fromPct === 'number' ? round1(r.fromPct) : round1(carryRemW),
+            toPct: typeof r.toPct === 'number' ? round1(r.toPct) : 100,
+            elapsedMs: r.elapsedMs || 0
+          });
+          carryRemW = 100;
+        }
+        const afterPts = dayPts.slice(cursorIdx);
+        const startRem = 100;
+        let minAfterW = 100;
+        for (const p of afterPts) {
+          if (typeof p[2] === 'number' && p[2] < minAfterW) minAfterW = p[2];
+        }
+        const endRem = round1(Math.max(0, Math.min(startRem, minAfterW)));
+        const usedWeek = round1(Math.max(0, startRem - endRem));
+        itemsAsc.push({
+          kind: 'day',
+          dateKey: dk,
+          label: dk.slice(5).replace('-', '/') + (dayResets.length > 0 ? ' 重置后' : ''),
+          startRem,
+          endRem,
+          usedWeek,
+          used5h: this.calcFiveHDropForPoints(afterPts),
+          hasData: afterPts.length > 0
+        });
+        carryRemW = endRem;
+      }
+
+      curDay.setDate(curDay.getDate() + 1);
+    }
+
+    return itemsAsc.reverse();
+  }
+
+  buildQuotaWeeklyTimeline(allPts, allResets) {
+    if (!Array.isArray(allPts) || allPts.length === 0) return [];
+    const firstTs = allPts[0][0];
+    const relevantResets = (Array.isArray(allResets) ? allResets : [])
+      .filter((r) => r && (r.observedTs || r.ts) > firstTs)
+      .sort((a, b) => (a.observedTs || a.ts) - (b.observedTs || b.ts));
+
+    const itemsAsc = [];
+    const round1 = (v) => Math.round(v * 10) / 10;
+    let segStartIdx = 0;
+    let segStartRem = typeof allPts[0][2] === 'number' ? allPts[0][2] : 100;
+
+    const pushCycleSegment = (pts, startRem, isCurrent) => {
+      if (!pts.length) return;
+      const startDk = this.localDateKeyFromMs(pts[0][0]);
+      const endDk = this.localDateKeyFromMs(pts[pts.length - 1][0]);
+      let minW = startRem;
+      for (const p of pts) {
+        if (typeof p[2] === 'number' && p[2] < minW) minW = p[2];
+      }
+      const endRem = round1(Math.max(0, Math.min(startRem, minW)));
+      const usedWeek = round1(Math.max(0, startRem - endRem));
+      const label = startDk.slice(5).replace('-', '/') + ' ~ ' + endDk.slice(5).replace('-', '/') + (isCurrent ? ' (当前)' : '');
+      itemsAsc.push({
+        kind: 'week',
+        dateKey: endDk,
+        label,
+        startRem: round1(startRem),
+        endRem,
+        usedWeek,
+        used5h: this.calcFiveHDropForPoints(pts),
+        hasData: true
+      });
+    };
+
+    for (const r of relevantResets) {
+      const effTs = r.observedTs || r.ts;
+      const beforePts = [];
+      while (segStartIdx < allPts.length && allPts[segStartIdx][0] < effTs) {
+        beforePts.push(allPts[segStartIdx]);
+        segStartIdx += 1;
+      }
+      pushCycleSegment(beforePts, segStartRem, false);
+      itemsAsc.push({
+        kind: 'reset',
+        dateKey: this.localDateKeyFromMs(r.ts),
+        ts: r.ts,
+        type: r.type,
+        source: r.source || 'local',
+        title: r.title || '',
+        summary: r.summary || '',
+        link: r.link || '',
+        fromPct: typeof r.fromPct === 'number' ? round1(r.fromPct) : null,
+        toPct: typeof r.toPct === 'number' ? round1(r.toPct) : 100,
+        elapsedMs: r.elapsedMs || 0
+      });
+      segStartRem = 100;
+    }
+
+    const tailPts = allPts.slice(segStartIdx);
+    pushCycleSegment(tailPts, segStartRem, true);
+    return itemsAsc.reverse();
   }
 
   computeQuotaGroupSignature(quota) {
@@ -5344,7 +6346,76 @@ class AgyCockpitServer {
       if (typeof b.remainingPct === 'number') return Math.round((100 - b.remainingPct) * 100) / 100;
       return null;
     };
-    return { used5h: readUsed(b5), usedWeek: readUsed(bw) };
+    const readResetMs = (b) => {
+      if (!b) return 0;
+      const ms = Number(b.resetMs || b.resetAtMs || 0);
+      if (Number.isFinite(ms) && ms > 0) return ms;
+      if (typeof b.resetTime === 'string' && b.resetTime) {
+        const parsed = Date.parse(b.resetTime);
+        if (Number.isFinite(parsed) && parsed > 0) return parsed;
+      }
+      return 0;
+    };
+    return {
+      used5h: readUsed(b5),
+      usedWeek: readUsed(bw),
+      reset5hMs: readResetMs(b5),
+      resetWeekMs: readResetMs(bw)
+    };
+  }
+
+  computeWindowDelta(baseUsed, afterUsed, baseResetMs, afterResetMs, windowKind, startedAt, finishedAt, poolKey = 'gemini') {
+    if (baseUsed === null || baseUsed === undefined || afterUsed === null || afterUsed === undefined) {
+      return { delta: null, resetOccurred: false };
+    }
+    const bUsed = Number(baseUsed);
+    const aUsed = Number(afterUsed);
+    const bRst = Number(baseResetMs) || 0;
+    const aRst = Number(afterResetMs) || 0;
+    const resetOccurred = Boolean(
+      (bRst > 0 && aRst > bRst + 60000) ||
+      (aUsed + 0.1 < bUsed)
+    );
+    if (!resetOccurred) {
+      return { delta: Math.max(0, Math.round((aUsed - bUsed) * 100) / 100), resetOccurred: false };
+    }
+    let preResetMaxUsed = null;
+    try {
+      const { historyPath } = this.getQuotaStoragePaths();
+      if (historyPath && fs.existsSync(historyPath)) {
+        const raw = JSON.parse(fs.readFileSync(historyPath, 'utf8'));
+        const pools = raw && raw.pools && typeof raw.pools === 'object' ? raw.pools : {};
+        const pool = pools[poolKey] || Object.values(pools).find((p) => p && /gemini/i.test(String(p.label || ''))) || null;
+        const pts = pool && Array.isArray(pool.points) ? pool.points : [];
+        const minTs = (Number(startedAt) || 0) - 5000;
+        const maxTs = (Number(finishedAt) || Date.now()) + 5000;
+        const remIdx = windowKind === 'weekly' ? 2 : 1;
+        const rstIdx = windowKind === 'weekly' ? 4 : 3;
+        for (const pt of pts) {
+          if (!Array.isArray(pt)) continue;
+          const ts = Number(pt[0]) || 0;
+          if (minTs > 0 && ts < minTs) continue;
+          if (ts > maxTs) continue;
+          const ptRem = pt[remIdx];
+          if (typeof ptRem !== 'number' || !Number.isFinite(ptRem)) continue;
+          const ptRst = Number(pt[rstIdx]) || 0;
+          const matchesOldWindow =
+            (bRst > 0 && ptRst > 0 && Math.abs(ptRst - bRst) <= 60000) ||
+            (aRst > 0 && ptRst > 0 && ptRst < aRst - 60000);
+          if (!matchesOldWindow) continue;
+          const ptUsed = Math.round((100 - ptRem) * 100) / 100;
+          if (preResetMaxUsed === null || ptUsed > preResetMaxUsed) {
+            preResetMaxUsed = ptUsed;
+          }
+        }
+      }
+    } catch {}
+    const preBurn = preResetMaxUsed !== null ? Math.max(0, preResetMaxUsed - bUsed) : 0;
+    const postBurn = Math.max(0, aUsed);
+    return {
+      delta: Math.round((preBurn + postBurn) * 100) / 100,
+      resetOccurred: true
+    };
   }
 
   appendTurnQuotaLog(record) {
@@ -5357,17 +6428,87 @@ class AgyCockpitServer {
       }
       const cid = String(record.convId || '').toLowerCase();
       const nowAt = Number(record.at) || Date.now();
+      const segId = record.segmentId ? String(record.segmentId).trim() : '';
       const dup = list.some((r) => {
         if (!r || String(r.convId || '').toLowerCase() !== cid) return false;
+        if (segId && r.segmentId) return String(r.segmentId).trim() === segId;
+        if (segId || r.segmentId) return false;
         if (record.promptIndex && r.promptIndex && Number(r.promptIndex) === Number(record.promptIndex)) return true;
         return Math.abs((Number(r.at) || 0) - nowAt) < 15000;
       });
-      if (dup) return;
+      if (dup) return false;
       list.push(record);
       if (list.length > 2000) list = list.slice(list.length - 2000);
       fs.mkdirSync(path.dirname(logPath), { recursive: true });
       fs.writeFileSync(logPath, JSON.stringify(list), 'utf8');
-    } catch {}
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  hasLoggedPromptSegment(cid, promptIndex) {
+    if (!cid || !promptIndex) return false;
+    if (this.lastClosedPromptByConv.get(cid) === Number(promptIndex)) return true;
+    try {
+      const { logPath } = this.getQuotaStoragePaths();
+      if (!fs.existsSync(logPath)) return false;
+      const raw = JSON.parse(fs.readFileSync(logPath, 'utf8'));
+      if (!Array.isArray(raw)) return false;
+      return raw.some(
+        (r) => r && String(r.convId || '').toLowerCase() === cid && Number(r.promptIndex) === Number(promptIndex)
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  getSubagentTrackingSummary(entry, nowMs = Date.now()) {
+    const cid = String((entry && entry.id) || '').toLowerCase();
+    const lsMeta = cid ? this.lsTrajectoryMeta.get(cid) : null;
+    const isMainRunning = Boolean(
+      isEntryThinking(entry, nowMs) ||
+      (lsMeta && (lsMeta.status === 'CASCADE_RUN_STATUS_RUNNING' || lsMeta.status === 'CASCADE_RUN_STATUS_BUSY'))
+    );
+    const seen = new Set();
+    let subagentTokensTotal = 0;
+    let activeChildCount = 0;
+    for (const rawId of (entry && entry.spawnedSubagentIds) || []) {
+      const childId = typeof rawId === 'string' ? rawId.trim().toLowerCase() : '';
+      if (!childId || childId === cid || seen.has(childId)) continue;
+      seen.add(childId);
+      const child = this.convCache.get(childId);
+      if (!child) continue;
+      subagentTokensTotal += Number(child.totalTokens) || 0;
+      const childLsMeta = this.lsTrajectoryMeta.get(childId);
+      const childLsRunning = Boolean(
+        childLsMeta && (childLsMeta.status === 'CASCADE_RUN_STATUS_RUNNING' || childLsMeta.status === 'CASCADE_RUN_STATUS_BUSY')
+      );
+      const childLsWait = Boolean(childLsMeta && Array.isArray(childLsMeta.waitingSteps) && childLsMeta.waitingSteps.length > 0);
+      const childWait = childLsWait || Boolean(getEntryWaitState(child, nowMs));
+      const childParkedWait = Boolean(
+        !childLsRunning &&
+        !childWait &&
+        child.lastStepType === 'GENERIC' &&
+        child.lastStepIsParkedWait &&
+        child.lastStepStatus !== 'RUNNING'
+      );
+      const childThinking = !childParkedWait && (childLsRunning || isEntryThinking(child, nowMs));
+      if (childThinking || childWait) {
+        activeChildCount += 1;
+      }
+    }
+    const lsHasActiveChildren = Boolean(lsMeta && lsMeta.hasActiveChildren);
+    const hasActiveChildren = activeChildCount > 0 || lsHasActiveChildren;
+    const effectiveActiveChildCount = activeChildCount > 0 ? activeChildCount : (lsHasActiveChildren ? 1 : 0);
+    return {
+      isMainRunning,
+      isAnyRunning: isMainRunning || hasActiveChildren,
+      hasActiveChildren,
+      activeChildCount: effectiveActiveChildCount,
+      subagentTokensTotal,
+      subagentCount: seen.size
+    };
   }
 
   async syncTurnQuotaTracking() {
@@ -5377,33 +6518,56 @@ class AgyCockpitServer {
       if (!this.cachedQuota) {
         await this.refreshQuotaSummary({ maxAgeMs: 10000 });
       }
-      let baselinesDirty = false;
-      const finishedList = [];
+      const nowMs = Date.now();
+      const snapshots = [];
+      let concurrentActiveConvs = 0;
       for (const entry of this.convCache.values()) {
         if (!entry || entry.isSubagent || !entry.id) continue;
         const cid = String(entry.id).toLowerCase();
-        const lsMeta = this.lsTrajectoryMeta.get(cid);
-        const isRunning = Boolean(
-          entry.isThinking ||
-          (lsMeta && (lsMeta.status === 'CASCADE_RUN_STATUS_RUNNING' || lsMeta.status === 'CASCADE_RUN_STATUS_BUSY'))
-        );
+        const subSum = this.getSubagentTrackingSummary(entry, nowMs);
+        if (subSum.isAnyRunning) concurrentActiveConvs += 1;
+        snapshots.push({ entry, cid, subSum });
+      }
+
+      let baselinesDirty = false;
+      const finishedList = [];
+      for (const { entry, cid, subSum } of snapshots) {
+        const isRunning = subSum.isAnyRunning;
         const hasBase = Boolean(this.turnBaselines[cid]);
         const baseObj = hasBase ? this.turnBaselines[cid] : null;
+        if (hasBase) {
+          if (subSum.hasActiveChildren && !baseObj.hadActiveChildren) {
+            baseObj.hadActiveChildren = true;
+            baselinesDirty = true;
+          }
+          if (isRunning && concurrentActiveConvs > (Number(baseObj.maxConcurrentConvs) || 1)) {
+            baseObj.maxConcurrentConvs = concurrentActiveConvs;
+            baselinesDirty = true;
+          }
+        }
         const curPromptIdx = Number(entry.promptCount) || 0;
         if (hasBase && curPromptIdx > (Number(baseObj.promptIndex) || 0)) {
-          finishedList.push({ entry, base: baseObj });
+          finishedList.push({ entry, base: baseObj, subSum, closedReason: 'next_prompt' });
           if (isRunning) {
             if (!this.cachedQuota || Date.now() - (this.cachedQuota.fetchedAtMs || 0) > 8000) {
               await this.refreshQuotaSummary({ maxAgeMs: 4000 });
             }
-            const { used5h, usedWeek } = this.extractQuotaUsedPair(this.cachedQuota);
+            const { used5h, usedWeek, reset5hMs, resetWeekMs } = this.extractQuotaUsedPair(this.cachedQuota);
+            const startedAt = Date.now();
             this.turnBaselines[cid] = {
               convId: cid,
               promptIndex: curPromptIdx,
+              segmentId: `${cid}:p${curPromptIdx}:${startedAt}`,
+              phase: this.hasLoggedPromptSegment(cid, curPromptIdx) ? 'followup' : 'main',
               totalTokens: Number(entry.totalTokens) || 0,
+              subagentTokens: subSum.subagentTokensTotal,
               used5h,
               usedWeek,
-              startedAt: Date.now()
+              reset5hMs,
+              resetWeekMs,
+              hadActiveChildren: subSum.hasActiveChildren,
+              maxConcurrentConvs: Math.max(1, concurrentActiveConvs),
+              startedAt
             };
           } else {
             delete this.turnBaselines[cid];
@@ -5413,18 +6577,26 @@ class AgyCockpitServer {
           if (!this.cachedQuota || Date.now() - (this.cachedQuota.fetchedAtMs || 0) > 8000) {
             await this.refreshQuotaSummary({ maxAgeMs: 4000 });
           }
-          const { used5h, usedWeek } = this.extractQuotaUsedPair(this.cachedQuota);
+          const { used5h, usedWeek, reset5hMs, resetWeekMs } = this.extractQuotaUsedPair(this.cachedQuota);
+          const startedAt = Date.now();
           this.turnBaselines[cid] = {
             convId: cid,
-            promptIndex: Number(entry.promptCount) || 0,
+            promptIndex: curPromptIdx,
+            segmentId: `${cid}:p${curPromptIdx}:${startedAt}`,
+            phase: this.hasLoggedPromptSegment(cid, curPromptIdx) ? 'followup' : 'main',
             totalTokens: Number(entry.totalTokens) || 0,
+            subagentTokens: subSum.subagentTokensTotal,
             used5h,
             usedWeek,
-            startedAt: Date.now()
+            reset5hMs,
+            resetWeekMs,
+            hadActiveChildren: subSum.hasActiveChildren,
+            maxConcurrentConvs: Math.max(1, concurrentActiveConvs),
+            startedAt
           };
           baselinesDirty = true;
         } else if (hasBase && !isRunning) {
-          finishedList.push({ entry, base: this.turnBaselines[cid] });
+          finishedList.push({ entry, base: baseObj, subSum, closedReason: 'idle' });
           delete this.turnBaselines[cid];
           baselinesDirty = true;
         }
@@ -5434,26 +6606,76 @@ class AgyCockpitServer {
       }
       if (finishedList.length > 0) {
         const freshQuota = await this.refreshQuotaSummary({ maxAgeMs: 1000 });
-        const { used5h: after5h, usedWeek: afterWeek } = this.extractQuotaUsedPair(freshQuota);
-        for (const { entry, base } of finishedList) {
-          const delta5h = (base.used5h !== null && after5h !== null)
-            ? Math.max(0, Math.round((after5h - base.used5h) * 100) / 100)
-            : null;
-          const deltaWeek = (base.usedWeek !== null && afterWeek !== null)
-            ? Math.max(0, Math.round((afterWeek - base.usedWeek) * 100) / 100)
-            : null;
-          const deltaTokens = Math.max(0, (Number(entry.totalTokens) || 0) - (Number(base.totalTokens) || 0));
+        const { used5h: after5h, usedWeek: afterWeek, reset5hMs: afterReset5hMs, resetWeekMs: afterResetWeekMs } = this.extractQuotaUsedPair(freshQuota);
+        for (const { entry, base, subSum } of finishedList) {
+          const finishedAt = Date.now();
+          const d5 = this.computeWindowDelta(
+            base.used5h,
+            after5h,
+            base.reset5hMs,
+            afterReset5hMs,
+            '5h',
+            base.startedAt,
+            finishedAt
+          );
+          const dw = this.computeWindowDelta(
+            base.usedWeek,
+            afterWeek,
+            base.resetWeekMs,
+            afterResetWeekMs,
+            'weekly',
+            base.startedAt,
+            finishedAt
+          );
+          const delta5h = d5.delta;
+          const deltaWeek = dw.delta;
+          const deltaMainTokens = Math.max(0, (Number(entry.totalTokens) || 0) - (Number(base.totalTokens) || 0));
+          const deltaSubagentTokens = Math.max(0, (subSum.subagentTokensTotal || 0) - (Number(base.subagentTokens) || 0));
+          const deltaTokens = deltaMainTokens + deltaSubagentTokens;
+          const resolvedModel =
+            entry.modelLabel ||
+            this.lookupModelLabel(entry.modelEnum) ||
+            (entry.prompts && entry.prompts.length > 0 ? entry.prompts[entry.prompts.length - 1].model : '') ||
+            '';
+          const segId = base.segmentId || `${base.convId}:p${base.promptIndex}:${base.startedAt || finishedAt}`;
           if (delta5h !== null || deltaWeek !== null || deltaTokens > 0) {
-            this.appendTurnQuotaLog({
+            const record = {
               convId: base.convId,
               promptIndex: base.promptIndex,
+              segmentId: segId,
+              phase: base.phase || 'main',
               delta5h,
               deltaWeek,
               deltaTokens,
-              model: 'Gemini Models',
-              at: Date.now(),
+              deltaMainTokens,
+              deltaSubagentTokens,
+              hadActiveChildren: Boolean(base.hadActiveChildren || subSum.hasActiveChildren),
+              concurrentActiveConvs: Math.max(1, Number(base.maxConcurrentConvs) || 1),
+              model: resolvedModel || 'Gemini Models',
+              at: finishedAt,
               source: 'sidecar'
-            });
+            };
+            if (d5.resetOccurred) record.reset5hOccurred = true;
+            if (dw.resetOccurred) record.resetWeekOccurred = true;
+            this.appendTurnQuotaLog(record);
+            this.lastClosedPromptByConv.set(base.convId, Number(base.promptIndex) || 0);
+            const completedSummary = {
+              segmentId: segId,
+              promptIndex: base.promptIndex,
+              phase: record.phase,
+              delta5h,
+              deltaWeek,
+              deltaTokens,
+              deltaMainTokens,
+              deltaSubagentTokens,
+              hadActiveChildren: record.hadActiveChildren,
+              concurrentActiveConvs: record.concurrentActiveConvs,
+              model: record.model,
+              at: finishedAt
+            };
+            if (d5.resetOccurred) completedSummary.reset5hOccurred = true;
+            if (dw.resetOccurred) completedSummary.resetWeekOccurred = true;
+            this.lastCompletedTurnByConv.set(base.convId, completedSummary);
           }
         }
       }
@@ -5782,9 +7004,82 @@ class AgyCockpitServer {
       if (!this.diagnosticsState) {
         void this.runDiagnostics({ refresh: false });
       } else if (this.lastKnownBinarySig && sig !== this.lastKnownBinarySig) {
+        this.checkHudPatchStatus(true);
         void this.runDiagnostics({ refresh: true, agyUpdated: true });
       }
     } catch {}
+  }
+
+  checkHudPatchStatus(force = false) {
+    const now = Date.now();
+    if (!force && this.hudPatchState && now - this.lastHudPatchCheckMs < 45000) {
+      return this.hudPatchState;
+    }
+    this.lastHudPatchCheckMs = now;
+    const resourcesDir = resolveAntigravityResourcesDir();
+    this.hudPatchState = readAsarHudPatchStatus(resourcesDir);
+    return this.hudPatchState;
+  }
+
+  resolveSelfHealSetupPath() {
+    const meta = this.readPluginInstallMeta(false);
+    const candidates = [
+      meta && meta.pluginDir ? path.join(meta.pluginDir, 'setup.cjs') : '',
+      meta && meta.repoRoot ? path.join(meta.repoRoot, 'setup.cjs') : ''
+    ];
+    for (const cand of candidates) {
+      if (cand && isFile(cand)) return cand;
+    }
+    return '';
+  }
+
+  getHudPatchPayload() {
+    const st = this.checkHudPatchStatus(false);
+    const setupPath = this.resolveSelfHealSetupPath();
+    return {
+      supported: Boolean(st && st.asarExists),
+      patched: Boolean(st && st.patched),
+      viaPluginHub: Boolean(st && st.viaPluginHub),
+      hudMainPatched: Boolean(st && st.hudMainPatched),
+      hudPreloadPatched: Boolean(st && st.hudPreloadPatched),
+      canSelfHeal: Boolean(setupPath),
+      repatching: Boolean(this.hudRepatchInProgress),
+      resourcesDir: (st && st.resourcesDir) || ''
+    };
+  }
+
+  triggerHudRepatch() {
+    const st = this.checkHudPatchStatus(true);
+    if (!st.asarExists) {
+      return { status: 404, body: { ok: false, error: 'Antigravity app.asar not found' } };
+    }
+    if (st.patched) {
+      return { status: 200, body: { ok: true, alreadyPatched: true, hudPatch: this.getHudPatchPayload() } };
+    }
+    const setupPath = this.resolveSelfHealSetupPath();
+    if (!setupPath) {
+      return {
+        status: 404,
+        body: { ok: false, error: 'setup.cjs not found; please run 双击安装观察窗补丁.bat manually' }
+      };
+    }
+    if (this.hudRepatchInProgress) {
+      return { status: 200, body: { ok: true, started: true, hudPatch: this.getHudPatchPayload() } };
+    }
+    this.hudRepatchInProgress = true;
+    try {
+      const child = spawn(process.execPath, [setupPath, '--kill', '--relaunch'], {
+        cwd: path.dirname(setupPath),
+        detached: true,
+        stdio: 'ignore',
+        windowsHide: true
+      });
+      child.unref();
+      return { status: 200, body: { ok: true, started: true, hudPatch: this.getHudPatchPayload() } };
+    } catch (err) {
+      this.hudRepatchInProgress = false;
+      return { status: 500, body: { ok: false, error: (err && err.message) || 'Failed to launch setup.cjs' } };
+    }
   }
 
   readPluginInstallMeta(force = false) {
@@ -6735,7 +8030,9 @@ class AgyCockpitServer {
     let waitToolName = lsWait
       ? (lsWait.toolName || lsWait.kind)
       : (waitState ? (entry.lastStepWaitToolName || '') : '');
-    let isThinking = !waitState && isEntryThinking(entry, nowMs);
+    const isMainThinking = !waitState && isEntryThinking(entry, nowMs);
+    let isThinking = isMainThinking;
+    let activeSubagentCount = 0;
     const subagents = [];
     const seen = new Set();
     for (const rawId of entry.spawnedSubagentIds || []) {
@@ -6748,11 +8045,22 @@ class AgyCockpitServer {
       const childLsWait = childLsMeta && Array.isArray(childLsMeta.waitingSteps) && childLsMeta.waitingSteps.length > 0
         ? childLsMeta.waitingSteps[0]
         : null;
+      const childLsRunning = Boolean(
+        childLsMeta && (childLsMeta.status === 'CASCADE_RUN_STATUS_RUNNING' || childLsMeta.status === 'CASCADE_RUN_STATUS_BUSY')
+      );
       const cw = childLsWait ? childLsWait.kind : getEntryWaitState(child, nowMs);
       const cwTool = childLsWait
         ? (childLsWait.toolName || childLsWait.kind)
         : (cw ? (child.lastStepWaitToolName || '') : '');
-      const ct = !cw && isEntryThinking(child, nowMs);
+      const childParkedWait = Boolean(
+        !childLsRunning &&
+        !cw &&
+        child.lastStepType === 'GENERIC' &&
+        child.lastStepIsParkedWait &&
+        child.lastStepStatus !== 'RUNNING'
+      );
+      const ct = !cw && !childParkedWait && isEntryThinking(child, nowMs);
+      if (ct || cw) activeSubagentCount += 1;
       const fallback = (child.firstPrompt || child.lastPrompt || '').split('\n')[0].trim().slice(0, 80);
       const title =
         this.customTitles.get(child.id) ||
@@ -6776,7 +8084,13 @@ class AgyCockpitServer {
         isThinking = true;
       }
     }
-    return { waitState, waitToolName, isThinking, subagents };
+    const lsHasActiveChildren = Boolean(lsMeta && lsMeta.hasActiveChildren);
+    const hasActiveChildren = activeSubagentCount > 0 || lsHasActiveChildren;
+    const effectiveActiveSubagentCount = activeSubagentCount > 0 ? activeSubagentCount : (lsHasActiveChildren ? 1 : 0);
+    if (hasActiveChildren && !waitState) {
+      isThinking = true;
+    }
+    return { waitState, waitToolName, isThinking, isMainThinking, hasActiveChildren, activeSubagentCount: effectiveActiveSubagentCount, subagents };
   }
 
   buildConversationCard(entry, globalObservedCeiling, subagentTokens) {
@@ -6826,7 +8140,7 @@ class AgyCockpitServer {
     const drift = this.gitCache.computeDriftForConversation(entry);
     const meta = this.resolveEntryDisplayMeta(entry);
 
-    const { waitState, waitToolName, isThinking, subagents } = this.resolveSubagentsState(entry);
+    const { waitState, waitToolName, isThinking, isMainThinking, hasActiveChildren, activeSubagentCount, subagents } = this.resolveSubagentsState(entry);
 
     // Blue dot rule: the last step is a finished reply (no tool calls, not RUNNING), nothing is thinking
     // or waiting, and that reply is newer than every "seen" signal. Seen is only raised by an explicit
@@ -6859,6 +8173,9 @@ class AgyCockpitServer {
       id: entry.id,
       isSubagent: !!entry.isSubagent,
       subagentTokens: subagentTokens ? (subagentTokens.get(entry.id) || 0) : 0,
+      hasActiveChildren,
+      activeSubagentCount,
+      isMainThinking,
       subagents,
       projectId: meta.projectId,
       workspacePath: meta.workspacePath,
@@ -7431,12 +8748,318 @@ class AgyCockpitServer {
       accountQuotas: this.getRememberedAccountQuotasList(),
       diagnostics: this.getDiagnosticsStatusPayload(query),
       pluginUpdate: this.getPluginUpdatePayload(),
+      hudPatch: this.getHudPatchPayload(),
       workspaces,
       archivedProjects,
       archivedConversations,
       conversations: cards,
       searchMatches
     };
+  }
+
+  computePromptTokenBreakdown(entry) {
+    const convId = String((entry && entry.id) || '').toLowerCase();
+    const byPromptIndex = new Map();
+    if (!convId || entry.isSubagent) return byPromptIndex;
+    const transcriptPath = path.join(this.brainDir, convId, '.system_generated', 'logs', 'transcript.jsonl');
+    const promptSpans = [];
+    const stepTokMap = new Map();
+    const spawnByChildId = new Map();
+
+    try {
+      if (fs.existsSync(transcriptPath)) {
+        let promptIdx = 0;
+        let lastParsedStep = -1;
+        let curSpan = null;
+        forEachLineStream(transcriptPath, (rawLine) => {
+          const line = rawLine.trim();
+          if (!line) return;
+          let obj;
+          try {
+            obj = JSON.parse(line);
+          } catch {
+            return;
+          }
+          const type = obj.type || '';
+          const stepIdx = typeof obj.step_index === 'number' ? obj.step_index : -1;
+          const isRepeat = stepIdx >= 0 && stepIdx === lastParsedStep;
+          const createdMs = typeof obj.created_at === 'string' ? (Date.parse(obj.created_at) || 0) : 0;
+          const content = typeof obj.content === 'string' ? obj.content : '';
+
+          if (type === 'USER_INPUT') {
+            const clean = cleanUserPrompt(content);
+            if (clean && !isSmartHandoffRequestText(clean) && !isRepeat) {
+              if (stepIdx >= 0) lastParsedStep = stepIdx;
+              promptIdx += 1;
+              curSpan = {
+                index: promptIdx,
+                startStepIndex: stepIdx,
+                startMs: createdMs,
+                mainTokens: 0,
+                checkpointTokens: 0,
+                subagentTokens: 0,
+                subagentCount: 0
+              };
+              promptSpans.push(curSpan);
+              byPromptIndex.set(promptIdx, curSpan);
+            }
+            return;
+          }
+
+          if (type === 'PLANNER_RESPONSE') {
+            const inTok = typeof obj.input_tokens === 'number' && obj.input_tokens > 0 ? obj.input_tokens : 0;
+            const cacheTok = typeof obj.cache_read_tokens === 'number' && obj.cache_read_tokens > 0 ? obj.cache_read_tokens : 0;
+            const outTok = typeof obj.output_tokens === 'number' && obj.output_tokens > 0 ? obj.output_tokens : 0;
+            const prev = stepIdx >= 0 && stepTokMap.has(stepIdx) ? stepTokMap.get(stepIdx) : null;
+            const effIn = inTok > 0 ? inTok : (prev ? prev.inTok : 0);
+            const effCache = cacheTok > 0 ? cacheTok : (prev ? prev.cacheTok : 0);
+            const effOut = outTok > 0 ? outTok : (prev ? prev.outTok : 0);
+            if (curSpan) {
+              const prevSum = prev ? (prev.inTok + prev.cacheTok + prev.outTok) : 0;
+              const nextSum = effIn + effCache + effOut;
+              curSpan.mainTokens += Math.max(0, nextSum - prevSum);
+            }
+            if (stepIdx >= 0) {
+              stepTokMap.set(stepIdx, { inTok: effIn, cacheTok: effCache, outTok: effOut });
+              lastParsedStep = stepIdx;
+            }
+            return;
+          }
+
+          if (type === 'CHECKPOINT' && !isRepeat) {
+            const inTok = typeof obj.input_tokens === 'number' && obj.input_tokens > 0 ? obj.input_tokens : 0;
+            const cacheTok = typeof obj.cache_read_tokens === 'number' && obj.cache_read_tokens > 0 ? obj.cache_read_tokens : 0;
+            const outTok = typeof obj.output_tokens === 'number' && obj.output_tokens > 0 ? obj.output_tokens : 0;
+            const cpSum = inTok + cacheTok + outTok;
+            if (curSpan && cpSum > 0) {
+              curSpan.checkpointTokens += cpSum;
+              curSpan.mainTokens += cpSum;
+            }
+            if (stepIdx >= 0) lastParsedStep = stepIdx;
+            return;
+          }
+
+          if (type === 'GENERIC' && content && /conversation(?:Id|_id)/i.test(content)) {
+            const m = CHILD_CONV_RE.exec(content);
+            if (m && UUID_RE.test(m[1])) {
+              const childId = m[1].toLowerCase();
+              if (childId !== convId && !spawnByChildId.has(childId)) {
+                spawnByChildId.set(childId, { spawnStepIndex: stepIdx, spawnMs: createdMs });
+              }
+            }
+          }
+          if (stepIdx >= 0 && !isRepeat) lastParsedStep = stepIdx;
+        });
+      }
+    } catch {}
+
+    if (promptSpans.length === 0) return byPromptIndex;
+
+    const childIds = new Set();
+    for (const rawId of entry.spawnedSubagentIds || []) {
+      const id = String(rawId || '').trim().toLowerCase();
+      if (id && id !== convId) childIds.add(id);
+    }
+    const subDir = path.join(this.brainDir, convId, '.system_generated', 'subagents');
+    try {
+      if (fs.existsSync(subDir)) {
+        for (const file of fs.readdirSync(subDir)) {
+          if (!file.endsWith('.json')) continue;
+          try {
+            const meta = JSON.parse(fs.readFileSync(path.join(subDir, file), 'utf8'));
+            const id = String((meta && meta.conversationId) || file.replace(/\.json$/i, '')).trim().toLowerCase();
+            if (!id || id === convId) continue;
+            childIds.add(id);
+            if (typeof meta.spawnStepIndex === 'number') {
+              const prev = spawnByChildId.get(id) || {};
+              spawnByChildId.set(id, { ...prev, spawnStepIndex: meta.spawnStepIndex });
+            }
+          } catch {}
+        }
+      }
+    } catch {}
+    for (const id of spawnByChildId.keys()) childIds.add(id);
+
+    const resolveChildStepEntries = (childId) => {
+      const cPath = path.join(this.brainDir, childId, '.system_generated', 'logs', 'transcript.jsonl');
+      if (!fs.existsSync(cPath)) {
+        const cached = this.convCache.get(childId);
+        const fallbackTok = cached && Number(cached.totalTokens) > 0 ? Number(cached.totalTokens) || 0 : 0;
+        return fallbackTok > 0 ? [{ createdMs: 0, tokens: fallbackTok }] : [];
+      }
+      const cSteps = new Map();
+      const unindexed = [];
+      try {
+        forEachLineStream(cPath, (rawLine) => {
+          const line = rawLine.trim();
+          if (!line) return;
+          let obj;
+          try { obj = JSON.parse(line); } catch { return; }
+          if (obj.type !== 'PLANNER_RESPONSE' && obj.type !== 'CHECKPOINT') return;
+          const sIdx = typeof obj.step_index === 'number' ? obj.step_index : -1;
+          const inTok = Number(obj.input_tokens) > 0 ? Number(obj.input_tokens) : 0;
+          const cacheTok = Number(obj.cache_read_tokens) > 0 ? Number(obj.cache_read_tokens) : 0;
+          const outTok = Number(obj.output_tokens) > 0 ? Number(obj.output_tokens) : 0;
+          const createdMs = typeof obj.created_at === 'string' ? (Date.parse(obj.created_at) || 0) : 0;
+          if (sIdx >= 0) {
+            const prev = cSteps.get(sIdx) || { inTok: 0, cacheTok: 0, outTok: 0, createdMs: 0 };
+            cSteps.set(sIdx, {
+              inTok: inTok > 0 ? inTok : prev.inTok,
+              cacheTok: cacheTok > 0 ? cacheTok : prev.cacheTok,
+              outTok: outTok > 0 ? outTok : prev.outTok,
+              createdMs: prev.createdMs > 0 ? prev.createdMs : createdMs
+            });
+          } else {
+            const sum = inTok + cacheTok + outTok;
+            if (sum > 0) unindexed.push({ createdMs, tokens: sum });
+          }
+        });
+      } catch {}
+      const out = [];
+      for (const st of cSteps.values()) {
+        const tokens = st.inTok + st.cacheTok + st.outTok;
+        if (tokens > 0) out.push({ createdMs: st.createdMs, tokens });
+      }
+      for (const item of unindexed) out.push(item);
+      return out;
+    };
+
+    const resolveChildStartMs = (childId) => {
+      const cached = this.convCache.get(childId);
+      const cPath = path.join(this.brainDir, childId, '.system_generated', 'logs', 'transcript.jsonl');
+      if (fs.existsSync(cPath)) {
+        try {
+          let firstTs = 0;
+          forEachLineStream(cPath, (rawLine) => {
+            if (firstTs > 0) return;
+            const trimmed = rawLine.trim();
+            if (!trimmed) return;
+            try {
+              const obj = JSON.parse(trimmed);
+              const t = typeof obj.created_at === 'string' ? (Date.parse(obj.created_at) || 0) : 0;
+              if (t > 0) firstTs = t;
+            } catch {}
+          });
+          if (firstTs > 0) return firstTs;
+        } catch {}
+      }
+      return cached ? (Number(cached.firstActiveMs || cached.lastActiveMs) || 0) : 0;
+    };
+
+    const firstValidStartMs = promptSpans.find((sp) => sp.startMs > 0)?.startMs || 0;
+    const findSpanByMs = (tsMs) => {
+      if (!(tsMs > 0)) return null;
+      if (firstValidStartMs > 0 && tsMs < firstValidStartMs) {
+        return promptSpans[0];
+      }
+      for (let i = 0; i < promptSpans.length; i++) {
+        const sp = promptSpans[i];
+        if (!(sp.startMs > 0)) continue;
+        let nextMs = Infinity;
+        for (let j = i + 1; j < promptSpans.length; j++) {
+          if (promptSpans[j].startMs > sp.startMs) {
+            nextMs = promptSpans[j].startMs;
+            break;
+          }
+        }
+        if (tsMs >= sp.startMs && tsMs < nextMs) {
+          return sp;
+        }
+      }
+      return null;
+    };
+
+    for (const childId of childIds) {
+      const spawnMeta = spawnByChildId.get(childId) || {};
+      const spawnStep = typeof spawnMeta.spawnStepIndex === 'number' ? spawnMeta.spawnStepIndex : -1;
+      const spawnMs = Number(spawnMeta.spawnMs) || resolveChildStartMs(childId);
+      let fallbackSpan = null;
+      if (spawnStep >= 0) {
+        for (let i = 0; i < promptSpans.length; i++) {
+          const sp = promptSpans[i];
+          const nextStart = i + 1 < promptSpans.length ? promptSpans[i + 1].startStepIndex : Infinity;
+          if (sp.startStepIndex >= 0 && spawnStep >= sp.startStepIndex && spawnStep < nextStart) {
+            fallbackSpan = sp;
+            break;
+          }
+        }
+      }
+      if (!fallbackSpan && spawnMs > 0) {
+        for (let i = 0; i < promptSpans.length; i++) {
+          const sp = promptSpans[i];
+          const nextMs = i + 1 < promptSpans.length && promptSpans[i + 1].startMs > sp.startMs
+            ? promptSpans[i + 1].startMs
+            : Infinity;
+          if (sp.startMs > 0 && spawnMs >= sp.startMs - 5000 && spawnMs < nextMs) {
+            fallbackSpan = sp;
+            break;
+          }
+        }
+      }
+      if (!fallbackSpan) {
+        fallbackSpan = promptSpans[promptSpans.length - 1];
+      }
+
+      const stepEntries = resolveChildStepEntries(childId);
+      if (stepEntries.length === 0) {
+        if (fallbackSpan) fallbackSpan.subagentCount += 1;
+        continue;
+      }
+      const touchedSpans = new Set();
+      for (const st of stepEntries) {
+        const targetSpan = findSpanByMs(st.createdMs) || fallbackSpan;
+        if (targetSpan) {
+          targetSpan.subagentTokens += st.tokens;
+          touchedSpans.add(targetSpan);
+        }
+      }
+      for (const sp of touchedSpans) {
+        sp.subagentCount += 1;
+      }
+    }
+
+    return byPromptIndex;
+  }
+
+  dedupeLegacyTurnLogs(convLogs, promptSpans) {
+    const isSidecarLog = (r) => Boolean(r && (r.source === 'sidecar' || r.promptIndex));
+    const isLegacyHudLog = (r) => Boolean(r && !r.source && !r.promptIndex);
+    const sidecarByPrompt = new Map();
+    for (const r of convLogs) {
+      if (!isSidecarLog(r)) continue;
+      const pIdx = Number(r.promptIndex) || 0;
+      if (pIdx > 0) {
+        if (!sidecarByPrompt.has(pIdx)) sidecarByPrompt.set(pIdx, []);
+        sidecarByPrompt.get(pIdx).push(r);
+      }
+    }
+    const kept = [];
+    const LEGACY_DUP_WINDOW_MS = 15 * 60 * 1000;
+    for (const r of convLogs) {
+      if (!isLegacyHudLog(r)) {
+        kept.push(r);
+        continue;
+      }
+      const at = Number(r.at) || 0;
+      let matchedPromptIdx = 0;
+      for (let i = 0; i < promptSpans.length; i++) {
+        const sp = promptSpans[i];
+        if (sp.startMs > 0 && at >= sp.startMs - 5000 && at < sp.endMs) {
+          matchedPromptIdx = sp.index;
+          break;
+        }
+      }
+      const scArr = matchedPromptIdx > 0 ? (sidecarByPrompt.get(matchedPromptIdx) || []) : [];
+      if (scArr.length > 0) {
+        const hasNewSegmentFormat = scArr.some((s) => Boolean(s.segmentId));
+        const hasNearbySidecar = scArr.some((s) => Math.abs((Number(s.at) || 0) - at) <= LEGACY_DUP_WINDOW_MS);
+        if (hasNewSegmentFormat || hasNearbySidecar) {
+          continue;
+        }
+      }
+      kept.push(r);
+    }
+    return kept;
   }
 
   handleConversationDetails(query) {
@@ -7449,69 +9072,100 @@ class AgyCockpitServer {
       return { status: 404, body: { error: 'Conversation not found' } };
     }
     const drift = this.gitCache.computeDriftForConversation(entry);
+    const exactBreakdown = this.computePromptTokenBreakdown(entry);
     let prompts = [...entry.prompts];
     let total5hPct = 0;
     let totalWeekPct = 0;
+    const pTimes = prompts.map((p) => {
+      const t = Date.parse(p.createdAt || '');
+      return Number.isFinite(t) ? t : 0;
+    });
+    const promptSpans = prompts.map((p, idx) => ({
+      index: Number(p.index) || 0,
+      startMs: pTimes[idx],
+      endMs: idx + 1 < pTimes.length && pTimes[idx + 1] > pTimes[idx] ? pTimes[idx + 1] : Infinity
+    }));
     try {
+      const { logPath: preferredLogPath } = this.getQuotaStoragePaths();
       const logCandidates = [
+        preferredLogPath,
         path.join(__dirname, '..', '..', 'prompt_quota_log.json'),
         path.join(os.homedir(), '.gemini', 'config', 'plugins', 'gemini-neko-cockpit', 'prompt_quota_log.json')
       ];
-      const logPath = logCandidates.find((p) => fs.existsSync(p));
+      const logPath = logCandidates.find((p) => p && fs.existsSync(p));
+      let convLogs = [];
       if (logPath) {
         const rawLog = JSON.parse(fs.readFileSync(logPath, 'utf8'));
         if (Array.isArray(rawLog)) {
-          const convLogs = rawLog
+          const rawConvLogs = rawLog
             .filter((r) => r && String(r.convId || '').toLowerCase() === convId)
             .sort((a, b) => (Number(a.at) || 0) - (Number(b.at) || 0));
+          convLogs = this.dedupeLegacyTurnLogs(rawConvLogs, promptSpans);
           for (const r of convLogs) {
             if (typeof r.delta5h === 'number') total5hPct += r.delta5h;
             if (typeof r.deltaWeek === 'number') totalWeekPct += r.deltaWeek;
           }
           total5hPct = Math.round(total5hPct * 100) / 100;
           totalWeekPct = Math.round(totalWeekPct * 100) / 100;
-          const pTimes = prompts.map((p) => {
-            const t = Date.parse(p.createdAt || '');
-            return Number.isFinite(t) ? t : 0;
-          });
-          prompts = prompts.map((p, idx) => {
-            const startMs = pTimes[idx];
-            const endMs = idx + 1 < pTimes.length && pTimes[idx + 1] > startMs ? pTimes[idx + 1] : Infinity;
-            let q5 = 0;
-            let qw = 0;
-            let qTok = 0;
-            let matched = false;
-            if (startMs > 0 || p.index) {
-              for (const r of convLogs) {
-                if (r.promptIndex && p.index && Number(r.promptIndex) === Number(p.index)) {
-                  matched = true;
-                  if (typeof r.delta5h === 'number') q5 += r.delta5h;
-                  if (typeof r.deltaWeek === 'number') qw += r.deltaWeek;
-                  if (typeof r.deltaTokens === 'number') qTok += r.deltaTokens;
-                  continue;
-                }
-                if (!r.promptIndex && startMs > 0) {
-                  const at = Number(r.at) || 0;
-                  if (at >= startMs - 5000 && at < endMs) {
-                    matched = true;
-                    if (typeof r.delta5h === 'number') q5 += r.delta5h;
-                    if (typeof r.deltaWeek === 'number') qw += r.deltaWeek;
-                    if (typeof r.deltaTokens === 'number') qTok += r.deltaTokens;
-                  }
-                }
-              }
-            }
-            return matched
-              ? {
-                  ...p,
-                  quota5hPct: Math.round(q5 * 100) / 100,
-                  quotaWeekPct: Math.round(qw * 100) / 100,
-                  deltaTokens: qTok
-                }
-              : p;
-          });
         }
       }
+      prompts = prompts.map((p, idx) => {
+        const startMs = pTimes[idx];
+        const endMs = idx + 1 < pTimes.length && pTimes[idx + 1] > startMs ? pTimes[idx + 1] : Infinity;
+        let q5 = 0;
+        let qw = 0;
+        let qTok = 0;
+        let logModel = '';
+        let maxConcurrent = 1;
+        let segmentCount = 0;
+        let matched = false;
+        if (startMs > 0 || p.index) {
+          for (const r of convLogs) {
+            const isMatch =
+              (r.promptIndex && p.index && Number(r.promptIndex) === Number(p.index)) ||
+              (!r.promptIndex && startMs > 0 && (Number(r.at) || 0) >= startMs - 5000 && (Number(r.at) || 0) < endMs);
+            if (!isMatch) continue;
+            matched = true;
+            segmentCount += 1;
+            if (typeof r.delta5h === 'number') q5 += r.delta5h;
+            if (typeof r.deltaWeek === 'number') qw += r.deltaWeek;
+            if (typeof r.deltaTokens === 'number') qTok += r.deltaTokens;
+            if (r.model && !/^gemini models$/i.test(String(r.model).trim())) logModel = String(r.model).trim();
+            if (Number(r.concurrentActiveConvs) > maxConcurrent) maxConcurrent = Number(r.concurrentActiveConvs);
+          }
+        }
+        const ex = exactBreakdown.get(Number(p.index) || 0) || null;
+        const mainTokens = ex ? ex.mainTokens : 0;
+        const subagentTokens = ex ? ex.subagentTokens : 0;
+        const subagentCount = ex ? ex.subagentCount : 0;
+        const exactTotalTokens = mainTokens + subagentTokens;
+        const effectiveDeltaTokens = exactTotalTokens > 0 ? exactTotalTokens : qTok;
+        const rawModelHint = p.model || logModel || '';
+        const catalogModel = rawModelHint ? this.lookupModelByAny(rawModelHint) : null;
+        const resolvedModelLabel = (catalogModel && catalogModel.label) || rawModelHint || '';
+        return {
+          ...p,
+          ...(resolvedModelLabel ? { modelLabel: resolvedModelLabel } : {}),
+          ...(exactTotalTokens > 0
+            ? {
+                mainTokens,
+                subagentTokens,
+                subagentCount,
+                checkpointTokens: ex ? ex.checkpointTokens : 0,
+                deltaTokens: effectiveDeltaTokens
+              }
+            : {}),
+          ...(matched
+            ? {
+                quota5hPct: Math.round(q5 * 100) / 100,
+                quotaWeekPct: Math.round(qw * 100) / 100,
+                deltaTokens: effectiveDeltaTokens,
+                segmentCount,
+                ...(maxConcurrent > 1 ? { concurrentActiveConvs: maxConcurrent } : {})
+              }
+            : {})
+        };
+      });
     } catch {}
     return {
       status: 200,
@@ -7981,6 +9635,12 @@ class AgyCockpitServer {
       return;
     }
 
+    if (req.method === 'POST' && pathname === '/api/repatch-hud') {
+      const { status, body } = this.triggerHudRepatch();
+      sendJson(res, status, body);
+      return;
+    }
+
     if (req.method === 'GET' && pathname === '/api/conversation-details') {
       const { status, body } = this.handleConversationDetails(query);
       sendJson(res, status, body);
@@ -8054,6 +9714,10 @@ class AgyCockpitServer {
             compactedPrompts: 0,
             subagentCount: 0,
             subagentTokens: 0,
+            activeSubagentCount: 0,
+            hasActiveChildren: false,
+            isMainThinking: false,
+            lastCompletedTurn: null,
             tokenBreakdown: null
           };
         } else if (!activeCard && !strictMode) {
@@ -8130,6 +9794,10 @@ class AgyCockpitServer {
           compactedPrompts: activeCard.compactedPrompts || 0,
           subagentCount: Array.isArray(activeCard.subagents) ? activeCard.subagents.length : 0,
           subagentTokens: activeCard.subagentTokens || 0,
+          activeSubagentCount: activeCard.activeSubagentCount || 0,
+          hasActiveChildren: Boolean(activeCard.hasActiveChildren),
+          isMainThinking: Boolean(activeCard.isMainThinking),
+          lastCompletedTurn: this.lastCompletedTurnByConv.get(String(activeCard.id || '').toLowerCase()) || null,
           tokenBreakdown: (gm && gm.tokenBreakdown)
             ? scaleTokenBreakdown(gm.tokenBreakdown, activeCard.currentInputTokens || 0, activeCard.currentTokens || 0)
             : null
@@ -8158,6 +9826,15 @@ class AgyCockpitServer {
       const email = body && typeof body.email === 'string' ? body.email : '';
       const accountQuotas = this.forgetAccountQuota(email);
       sendJson(res, 200, { ok: true, accountQuotas });
+      return;
+    }
+
+    if (req.method === 'GET' && pathname === '/api/quota-history') {
+      if (query.refresh === '1') {
+        await this.refreshQuotaSummary({ maxAgeMs: 5000, forceRemote: true });
+      }
+      const payload = await this.handleQuotaHistoryRequest(query);
+      sendJson(res, 200, payload);
       return;
     }
 
@@ -8642,19 +10319,41 @@ class AgyCockpitServer {
         if (addr && typeof addr === 'object') {
           this.port = addr.port;
         }
-        const infoObj = { host: BIND_HOST, port: this.port, token: this.token || null, pid: process.pid };
+        const infoObj = {
+          host: BIND_HOST,
+          port: this.port,
+          token: this.token || null,
+          pid: process.pid,
+          ...(process.platform === 'linux' && process.env.WSL_DISTRO_NAME
+            ? { wslDistro: process.env.WSL_DISTRO_NAME }
+            : {})
+        };
         try {
           writeJsonAtomic(path.join(path.dirname(this.projectsDir), 'plugins', PLUGIN_ID, 'runtime_server.json'), infoObj, 0o600);
         } catch {}
         try {
-          writeJsonAtomic(
-            this.serverInfoPath,
-            {
+          const winPluginDir = resolveWslWindowsPluginDir();
+          if (winPluginDir) {
+            const winPtrPath = path.join(winPluginDir, 'runtime_server.json');
+            const bridgeInfo = {
               host: BIND_HOST,
               port: this.port,
               token: this.token || null,
-              pid: process.pid
-            },
+              pid: null,
+              wslDistro: process.env.WSL_DISTRO_NAME,
+              wslPid: process.pid
+            };
+            try {
+              writeJsonAtomic(winPtrPath, bridgeInfo, 0o600);
+            } catch {
+              fs.writeFileSync(winPtrPath, JSON.stringify(bridgeInfo), 'utf-8');
+            }
+          }
+        } catch {}
+        try {
+          writeJsonAtomic(
+            this.serverInfoPath,
+            infoObj,
             0o600
           );
         } catch {}
@@ -8667,6 +10366,9 @@ class AgyCockpitServer {
         // Local assembled plugin: skip upstream agy-cockpit remote update overwrite
         this.pluginUpdateTimer = setInterval(() => void this.checkPluginUpdate(false), PLUGIN_UPDATE_CHECK_INTERVAL_MS);
         this.pluginUpdateTimer.unref?.();
+        if (!this.customDataDir) {
+          void this.fetchResetGeminiResets(true);
+        }
         this.turnQuotaTimer = setInterval(() => {
           void this.syncTrajectoriesFromLanguageServer(false);
         }, 5000);
@@ -8686,6 +10388,10 @@ class AgyCockpitServer {
   }
 
   async stop() {
+    if (this._resetGeminiAbort) {
+      try { this._resetGeminiAbort.abort(); } catch {}
+      this._resetGeminiAbort = null;
+    }
     if (this.turnQuotaTimer) {
       clearInterval(this.turnQuotaTimer);
       this.turnQuotaTimer = null;
@@ -8707,6 +10413,18 @@ class AgyCockpitServer {
         if (ptr && ptr.pid === process.pid) fs.rmSync(ptrPath, { force: true });
       }
     } catch {}
+    try {
+      const winPluginDir = resolveWslWindowsPluginDir();
+      if (winPluginDir) {
+        const winPtrPath = path.join(winPluginDir, 'runtime_server.json');
+        if (isFile(winPtrPath)) {
+          const ptr = JSON.parse(fs.readFileSync(winPtrPath, 'utf-8'));
+          if (ptr && ptr.wslDistro === process.env.WSL_DISTRO_NAME && ptr.wslPid === process.pid) {
+            fs.rmSync(winPtrPath, { force: true });
+          }
+        }
+      }
+    } catch {}
     if (!this.server) return;
     const srv = this.server;
     this.server = null;
@@ -8716,6 +10434,10 @@ class AgyCockpitServer {
 }
 
 if (require.main === module) {
+  // Release plugin installation directory handle on Windows so uninstall/reinstall won't hit EBUSY
+  if (process.platform === 'win32') {
+    try { process.chdir(os.homedir()); } catch {}
+  }
   const instance = new AgyCockpitServer();
   instance.start().catch((err) => {
     console.error('[agy-cockpit] Fatal startup error:', err);
@@ -8735,6 +10457,7 @@ module.exports = {
   resolveLanguageServerBinary,
   scanBinarySymbols,
   updateTranscriptEntry,
+  processTranscriptLine,
   classifyToolCallsWait,
   getEntryWaitState,
   isEntryThinking,
@@ -8758,5 +10481,6 @@ module.exports = {
   estimateRawUtf8Bytes,
   cleanTranscriptArgString,
   buildContextBreakdownForTranscript,
-  buildCenteredSearchSnippet
+  buildCenteredSearchSnippet,
+  readAsarHudPatchStatus
 };

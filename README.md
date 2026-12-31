@@ -1,8 +1,8 @@
-# Gemini 猫娘观察台 · 反重力观察窗（Antigravity Observer v1.5.2）
+# Gemini 猫娘观察台 · 反重力观察窗（Antigravity Observer v1.6.0）
 
 > 专为 **Google Antigravity**（已实测适配 `2.35.2`）打造的应用内紧贴右下角 **Gemini 猫娘桌面挂件**与**上下文 / Token / 额度观察窗**（GitHub 仓库：`antigravity-observer`，插件 ID：`gemini-neko-cockpit`，兼容保留 `AG_ZH` 中文汉化补丁）。
 
-[![version](https://img.shields.io/badge/version-v1.5.2-6366f1.svg)](https://github.com/yunjuanyunshu114-byte/antigravity-observer/releases)
+[![version](https://img.shields.io/badge/version-v1.6.0-6366f1.svg)](https://github.com/yunjuanyunshu114-byte/antigravity-observer/releases)
 [![Antigravity](https://img.shields.io/badge/Antigravity-2.35.2-8b5cf6.svg)](https://github.com/yunjuanyunshu114-byte/antigravity-observer)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-10b981.svg)](#第二步执行安装)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
@@ -13,7 +13,15 @@
 
 ---
 
-## 📋 v1.5.2 版本特性总览
+## 📋 v1.6.0 版本特性总览
+
+### ✨ v1.6.0 重点更新（社区 PR 深度整合 & 极简 UI 精修）
+- **极简 Antigravity 原生界面 & 双主题无障碍升级（整合 PR #35）**：全面移除界面彩色 Emoji，右键信息卡精简冗余小字并将「其他账号」改为可折叠展示，设置面板升级为分组卡片与单色切换开关；Sidecar 支持亮/暗双主题自动联动、WCAG AA 对比度校验与 64 KiB 分块流式 `transcript.jsonl` 解析，并修复应用内一键重启 IPC 为跨平台原生 `app.relaunch()`（移除硬编码个人脚本路径）。
+- **额度用量统计看板（整合 PR #26）**：新增 Sidecar「额度统计」视图与 `quota_history.json` 持久化（`GET /api/quota-history`），支持 `5h / 周` 双曲线平滑阶梯趋势图、周期内 / 24h / 1周 / 2周 / 30天 / 全部 / 自定义区间筛选、按天/按周消耗明细与官方/本地重置事件标记。
+- **子代理生命周期、跨重置窗口额度归因与历史模型标识（整合 PR #32、#33）**：修复主回复结束后子代理仍在运行时的过早结算与 `swarm_wait` 驻留态误判，新增按时间戳与 `step_index` 去重的子代理/压缩 Token 归因、跨 5h/周重置窗口精确消耗计算、`prompt_quota_log.json` 单写者分段去重；历史记录逐轮显示模型品牌图标、名称与推理档位，并支持「模型·简称 / 全称 / 隐藏」三态切换。
+- **Windows WSL 远程模式 & 卸载句柄修复（整合 PR #34、#19）**：支持 Windows Antigravity 连接 WSL 远程工作区时的 HUD 桥接、Sidecar 跨环境指针联动与 `setup.cjs` 自动同步（支持 `--wsl` / `--no-wsl`）；Sidecar 在 Windows 启动后自动切换工作目录至用户主目录，避免卸载/更新时触发目录占用报错。
+- **左右侧边栏与右侧抽屉智能避让（整合 PR #30）**：新增「避让左侧边栏」开关（左下角停靠时自动贴紧左侧栏外缘，避免遮挡左下角设置按钮）及右侧文件/Artifact 覆层抽屉探测（保留欢迎页防误触几何守卫）。
+- **客户端更新后 ASAR 补丁失效检测与一键自愈（整合 PR #25）**：Sidecar 自动检测 Antigravity 更新导致的 `app.asar` 补丁丢失并在顶部提示一键修复（同时智能识别 `ag-plugin-hub` 托管模式，杜绝误报）；新增覆盖 HUD/Sidecar/子代理全链路的 30 项自动化单元测试。
 
 ### ✨ v1.5.2 重点更新
 - **修复欢迎页/新对话/全页插件视图猫娘误贴左侧栏问题**：新增聊天输入区右侧几何不变量校验、隐藏/遮挡 `sidecar-iframe-slot` 与祖先透明度/可见性链检查，过滤空 `data-browser-hole` 与全页视图误判，并收窄过度宽泛的侧边栏选择器。
@@ -278,8 +286,12 @@ git pull origin main
 │   └── SKILL.md                     # 对话内快捷调用 Antigravity Skill
 ├── src/
 │   └── asar_patcher.js              # ASAR 无损重写与 SHA-256 块校验器
+├── tests/
+│   ├── hud.test.cjs                 # HUD 辅助函数、图标完整性、双主题与静态契约测试
+│   ├── server.test.cjs              # Sidecar API、安全边界、ASAR 补丁识别与 IPC 契约测试
+│   └── subagent_turn_tracking.test.cjs # 子代理生命周期、swarm_wait 与跨重置窗口额度测试
 ├── package.json                     # 声明 CommonJS（避免嵌套在 ESM 父目录时误判）
-├── plugin.json                      # Antigravity 插件元信息 (v1.5.2)
+├── plugin.json                      # Antigravity 插件元信息 (v1.6.0)
 ├── setup.cjs                        # 安装 / 暂存 / 状态检查 / 自检 / 卸载主程序
 ├── LICENSE                          # MIT 开源许可证
 ├── 双击安装观察窗补丁.bat             # Windows 一键安装脚本
@@ -298,7 +310,12 @@ git pull origin main
 - [`NAGOTOXIMU`](https://github.com/NAGOTOXIMU)（[Issue #8](https://github.com/yunjuanyunshu114-byte/antigravity-observer/issues/8)：推理模型 `tok/s` 测速口径分析与修复建议）
 - [`Pasitearko`](https://github.com/Pasitearko)（[Issue #16](https://github.com/yunjuanyunshu114-byte/antigravity-observer/issues/16)：底部统计栏字体放大与可调节建议）
 - [`lovely34016-boop`](https://github.com/lovely34016-boop)（[Issue #18](https://github.com/yunjuanyunshu114-byte/antigravity-observer/issues/18)：气泡内字号开放自定义调节建议）
-- [`shaojiuli`](https://github.com/shaojiuli)（[PR #20](https://github.com/yunjuanyunshu114-byte/antigravity-observer/pull/20) / [PR #21](https://github.com/yunjuanyunshu114-byte/antigravity-observer/pull/21) / [PR #29](https://github.com/yunjuanyunshu114-byte/antigravity-observer/pull/29)：历史额度页签与自定义气泡自动收起时长、LS 冷启动 RPC 重试与回合额度基线持久化、可选工具栏固定观察窗入口与中键快捷呼出 Sidecar）
+- [`shaojiuli`](https://github.com/shaojiuli)（[PR #20](https://github.com/yunjuanyunshu114-byte/antigravity-observer/pull/20) / [PR #21](https://github.com/yunjuanyunshu114-byte/antigravity-observer/pull/21) / [PR #26](https://github.com/yunjuanyunshu114-byte/antigravity-observer/pull/26) / [PR #29](https://github.com/yunjuanyunshu114-byte/antigravity-observer/pull/29) / [PR #32](https://github.com/yunjuanyunshu114-byte/antigravity-observer/pull/32) / [PR #33](https://github.com/yunjuanyunshu114-byte/antigravity-observer/pull/33)：历史额度页签、LS 冷启动重试、额度用量统计看板、历史模型标识、子代理生命周期延迟结算与跨重置窗口额度归因）
+- [`LHN-xiao-hai-tun`](https://github.com/LHN-xiao-hai-tun)（[PR #35](https://github.com/yunjuanyunshu114-byte/antigravity-observer/pull/35)：Sidecar 亮/暗双主题适配、64 KiB 流式 Transcript 读取、WCAG 对比度加固与 HUD/Server 自动化测试框架）
+- [`MarcoHuanxing`](https://github.com/MarcoHuanxing)（[PR #34](https://github.com/yunjuanyunshu114-byte/antigravity-observer/pull/34)：Windows Antigravity WSL 远程模式 HUD 桥接、Sidecar 联动与安装同步）
+- [`RCWEX`](https://github.com/RCWEX)（[PR #30](https://github.com/yunjuanyunshu114-byte/antigravity-observer/pull/30)：左下角避让左侧边栏与右侧文件/Artifact 抽屉探测）
+- [`DSGYDS`](https://github.com/DSGYDS)（[PR #25](https://github.com/yunjuanyunshu114-byte/antigravity-observer/pull/25)：客户端更新后 ASAR 补丁失效检测与 Sidecar 一键修复）
+- [`xmy1453`](https://github.com/xmy1453)（[PR #19](https://github.com/yunjuanyunshu114-byte/antigravity-observer/pull/19)：Windows Sidecar 进程释放插件安装目录句柄修复）
 - [`Sutera-Diffusus/dsh-whale-musume`](https://github.com/Sutera-Diffusus/dsh-whale-musume)（静默待机与互动彩蛋理念）
 - [`subamanis/agy-cockpit`](https://github.com/subamanis/agy-cockpit)、[`n2ns/antigravity-panel`](https://github.com/n2ns/antigravity-panel)、[`YashjitPal/BetterGravity`](https://github.com/YashjitPal/BetterGravity)、[`qqxpee/antigravity2-cn`](https://github.com/qqxpee/antigravity2-cn)
 
