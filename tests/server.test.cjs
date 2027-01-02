@@ -458,10 +458,13 @@ describe('hud/main_bridge.js IPC contract (mocked Electron)', () => {
   it('registers neko:restart-app and rejects safely on non-win32 platforms', async () => {
     const bridgeCode = fs.readFileSync(path.join(REPO_ROOT, 'hud', 'main_bridge.js'), 'utf8');
     const handlers = new Map();
+    const fakeFrame = { url: 'file:///app/index.html', parent: null };
+    const fakeSender = { mainFrame: fakeFrame };
+    const fakeWin = { isDestroyed: () => false, webContents: fakeSender };
     const fakeElectron = {
       ipcMain: { handle: (ch, fn) => handlers.set(ch, fn) },
       dialog: { showOpenDialog: async () => ({ canceled: true, filePaths: [] }) },
-      BrowserWindow: { fromWebContents: () => null },
+      BrowserWindow: { fromWebContents: (wc) => (wc === fakeSender ? fakeWin : null) },
       shell: {}
     };
     const fakeProcess = {
@@ -489,7 +492,7 @@ describe('hud/main_bridge.js IPC contract (mocked Electron)', () => {
     };
     vm.runInNewContext(bridgeCode, sandbox, { filename: 'main_bridge.js' });
     assert.ok(handlers.has('neko:restart-app'));
-    const res = await handlers.get('neko:restart-app')({});
+    const res = await handlers.get('neko:restart-app')({ sender: fakeSender, senderFrame: fakeFrame });
     assert.equal(res.ok, false);
     assert.match(res.error, /Windows/);
   });

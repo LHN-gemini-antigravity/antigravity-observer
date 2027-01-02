@@ -12,6 +12,7 @@
     const http = require('http');
     const https = require('https');
     const { spawn } = require('child_process');
+    const { URL, URLSearchParams } = require('url');
 
     const PLUGIN_DIR = path.join(os.homedir(), '.gemini', 'config', 'plugins', 'gemini-neko-cockpit');
     const PREFS_PATH = path.join(PLUGIN_DIR, 'hud_prefs.json');
@@ -83,6 +84,112 @@
       '.gif': 'image/gif'
     };
 
+    const IMAGE_EXTS = new Set(Object.keys(IMAGE_MIME_MAP));
+    const AUDIO_EXTS = new Set(Object.keys(AUDIO_MIME_MAP));
+    const LOOPBACK_HOSTS = new Set(['127.0.0.1', '::1']);
+    const MAX_HTTP_RESPONSE_BYTES = 4 * 1024 * 1024;
+
+    function normalizeAllowedExts(allowedExts) {
+      if (!allowedExts) return null;
+      if (allowedExts instanceof Set) {
+        return new Set(Array.from(allowedExts, (e) => String(e).toLowerCase()));
+      }
+      if (Array.isArray(allowedExts)) {
+        return new Set(allowedExts.map((e) => String(e).toLowerCase()));
+      }
+      return new Set(Object.keys(allowedExts).map((e) => String(e).toLowerCase()));
+    }
+
+    function resolveSafeCustomAssetPath(rawPath, allowedExts) {
+      try {
+        if (typeof rawPath !== 'string') return null;
+        const trimmed = rawPath.trim();
+        if (!trimmed || trimmed.includes('\0')) return null;
+        if (trimmed.split(/[\\/]+/).includes('..')) return null;
+        if (!path.isAbsolute(trimmed)) return null;
+        if (!fs.existsSync(CUSTOM_ASSETS_DIR)) return null;
+
+        const ext = path.extname(trimmed).toLowerCase();
+        const extSet = normalizeAllowedExts(allowedExts);
+        if (extSet && (!ext || !extSet.has(ext))) return null;
+
+        const assetsReal = fs.realpathSync(CUSTOM_ASSETS_DIR);
+        const lst = fs.lstatSync(trimmed);
+        if (lst.isSymbolicLink() || !lst.isFile()) return null;
+
+        const targetReal = fs.realpathSync(trimmed);
+        const targetExt = path.extname(targetReal).toLowerCase();
+        if (extSet && (!targetExt || !extSet.has(targetExt))) return null;
+
+        const st = fs.statSync(targetReal);
+        if (!st.isFile()) return null;
+
+        const rel = path.relative(assetsReal, targetReal);
+        if (
+          !rel ||
+          rel === '.' ||
+          rel === '..' ||
+          rel.startsWith('..\\') ||
+          rel.startsWith('../') ||
+          path.isAbsolute(rel)
+        ) {
+          return null;
+        }
+        return targetReal;
+      } catch {
+        return null;
+      }
+    }
+
+    function isTrustedSenderFrame(event) {
+      try {
+        if (!event || !event.senderFrame || !event.sender) return false;
+        const frame = event.senderFrame;
+        const rawUrl = typeof frame.url === 'string' ? frame.url.trim() : '';
+        if (!rawUrl) return false;
+
+        let parsed;
+        try {
+          parsed = new URL(rawUrl);
+        } catch {
+          return false;
+        }
+
+        const proto = parsed.protocol.toLowerCase();
+        const isLocalProtocol = proto === 'file:' || proto === 'vscode-file:' || proto === 'app:';
+        const isLoopbackHttp =
+          (proto === 'http:' || proto === 'https:') &&
+          (parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost' || parsed.hostname === '[::1]');
+        if (!isLocalProtocol && !isLoopbackHttp) return false;
+
+        if (frame.parent != null) return false;
+        if (frame.top && frame.top !== frame) return false;
+        if (event.sender.mainFrame && frame !== event.sender.mainFrame) return false;
+
+        const BrowserWindow = electron && electron.BrowserWindow;
+        if (BrowserWindow && typeof BrowserWindow.fromWebContents === 'function') {
+          const win = BrowserWindow.fromWebContents(event.sender);
+          if (!win) return false;
+          if (typeof win.isDestroyed === 'function' && win.isDestroyed()) return false;
+          if (win.webContents && win.webContents.mainFrame && frame !== win.webContents.mainFrame) {
+            return false;
+          }
+        }
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    function handleTrusted(channel, handler) {
+      ipcMain.handle(channel, async (event, ...args) => {
+        if (!isTrustedSenderFrame(event)) {
+          return { ok: false, error: 'Untrusted sender frame' };
+        }
+        return handler(event, ...args);
+      });
+    }
+
     function readJsonSafe(filePath) {
       try {
         if (!fs.existsSync(filePath)) return null;
@@ -124,7 +231,8 @@
       const out = { idle: '', eat: '', grin: '', xd: '' };
       if (!raw || typeof raw !== 'object') return out;
       for (const k of FRAME_KEYS) {
-        out[k] = typeof raw[k] === 'string' ? raw[k].trim() : '';
+        const rawVal = typeof raw[k] === 'string' ? raw[k].trim() : '';
+        out[k] = rawVal ? (resolveSafeCustomAssetPath(rawVal, IMAGE_EXTS) || '') : '';
       }
       return out;
     }
@@ -145,7 +253,8 @@
       merged.soundSet = ['boing', 'nya', 'duck', 'custom'].includes(merged.soundSet) ? merged.soundSet : 'boing';
       const vol = Number(merged.volume);
       merged.volume = Number.isFinite(vol) ? Math.max(0, Math.min(1, Math.round(vol * 100) / 100)) : DEFAULT_PREFS.volume;
-      merged.customAudioPath = typeof merged.customAudioPath === 'string' ? merged.customAudioPath.trim() : '';
+      const rawAudioPath = typeof merged.customAudioPath === 'string' ? merged.customAudioPath.trim() : '';
+      merged.customAudioPath = rawAudioPath ? (resolveSafeCustomAssetPath(rawAudioPath, AUDIO_EXTS) || '') : '';
       merged.completionEasterEgg = merged.completionEasterEgg !== false;
       merged.completionSound = Boolean(merged.completionSound);
       merged.turnCostBubble = merged.turnCostBubble !== false;
@@ -173,9 +282,9 @@
       const current = loadPrefs();
       const nextRaw = { ...current, ...(patch && typeof patch === 'object' ? patch : {}), prefsVersion: 2 };
       const next = normalizePrefs(nextRaw);
+      const tmp = `${PREFS_PATH}.tmp.${process.pid}.${Date.now()}`;
       try {
         fs.mkdirSync(PLUGIN_DIR, { recursive: true });
-        const tmp = `${PREFS_PATH}.tmp.${process.pid}.${Date.now()}`;
         fs.writeFileSync(tmp, JSON.stringify(next, null, 2), 'utf8');
         try {
           fs.renameSync(tmp, PREFS_PATH);
@@ -183,8 +292,11 @@
           fs.copyFileSync(tmp, PREFS_PATH);
           fs.rmSync(tmp, { force: true });
         }
-      } catch {}
-      return next;
+        return { ok: true, prefs: next };
+      } catch (err) {
+        try { fs.rmSync(tmp, { force: true }); } catch {}
+        return { ok: false, error: err && err.message ? err.message : 'Failed to save prefs' };
+      }
     }
 
     function readBase64Asset(absPath, maxBytes = 8 * 1024 * 1024) {
@@ -216,7 +328,10 @@
         const defUrl = readImageDataUrl(defPath, 2 * 1024 * 1024);
         if (defUrl) defaultFrames[name] = defUrl;
 
-        const customUrl = customFrames[name] ? readImageDataUrl(customFrames[name], 6 * 1024 * 1024) : '';
+        const safeCustomFrame = customFrames[name]
+          ? resolveSafeCustomAssetPath(customFrames[name], IMAGE_EXTS)
+          : null;
+        const customUrl = safeCustomFrame ? readImageDataUrl(safeCustomFrame, 6 * 1024 * 1024) : '';
         if (customUrl) {
           frames[name] = customUrl;
         } else if (defUrl) {
@@ -235,16 +350,19 @@
 
       let customAudio = null;
       if (prefs && prefs.customAudioPath) {
-        const ext = path.extname(prefs.customAudioPath).toLowerCase();
-        const mime = AUDIO_MIME_MAP[ext] || '';
-        const b64 = mime ? readBase64Asset(prefs.customAudioPath, 8 * 1024 * 1024) : '';
-        if (b64) {
-          customAudio = {
-            path: prefs.customAudioPath,
-            name: path.basename(prefs.customAudioPath),
-            mime,
-            b64
-          };
+        const safeAudioPath = resolveSafeCustomAssetPath(prefs.customAudioPath, AUDIO_EXTS);
+        if (safeAudioPath) {
+          const ext = path.extname(safeAudioPath).toLowerCase();
+          const mime = AUDIO_MIME_MAP[ext] || '';
+          const b64 = mime ? readBase64Asset(safeAudioPath, 8 * 1024 * 1024) : '';
+          if (b64) {
+            customAudio = {
+              path: safeAudioPath,
+              name: path.basename(safeAudioPath),
+              mime,
+              b64
+            };
+          }
         }
       }
 
@@ -269,15 +387,26 @@
       ];
       for (const p of candidates) {
         const info = readJsonSafe(p);
-        if (info && info.port && (!info.pid || isPidAlive(info.pid))) {
-          return info;
-        }
+        if (!info || typeof info !== 'object') continue;
+        const rawHost = (info.host === undefined || info.host === null) ? '127.0.0.1' : String(info.host).trim();
+        const host = rawHost.startsWith('[') && rawHost.endsWith(']') ? rawHost.slice(1, -1) : rawHost;
+        if (!LOOPBACK_HOSTS.has(host)) continue;
+        const port = info.port;
+        if (typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > 65535) continue;
+        if (info.pid !== undefined && info.pid !== null && !isPidAlive(info.pid)) continue;
+        return { ...info, host, port };
       }
       return null;
     }
 
-    function httpJsonRequest({ host = '127.0.0.1', port, path: reqPath, method = 'GET', headers = {}, body = null, useHttps = false, timeoutMs = 1500 }) {
+    function httpJsonRequest({ host = '127.0.0.1', port, path: reqPath, method = 'GET', headers = {}, body = null, useHttps = false, timeoutMs = 1500, maxBytes = MAX_HTTP_RESPONSE_BYTES }) {
       return new Promise((resolve) => {
+        let settled = false;
+        const finish = (result) => {
+          if (settled) return;
+          settled = true;
+          resolve(result);
+        };
         const mod = useHttps ? https : http;
         const opts = {
           hostname: host,
@@ -289,26 +418,48 @@
           ...(useHttps ? { rejectUnauthorized: false } : {})
         };
         const req = mod.request(opts, (res) => {
+          const contentLen = Number(res.headers && res.headers['content-length']);
+          if (Number.isFinite(contentLen) && contentLen > maxBytes) {
+            req.destroy();
+            finish({ ok: false, status: res.statusCode || 0, error: 'Response too large' });
+            return;
+          }
           const chunks = [];
-          res.on('data', (c) => chunks.push(c));
+          let totalBytes = 0;
+          let abortedForSize = false;
+          res.on('data', (c) => {
+            if (abortedForSize) return;
+            const buf = Buffer.isBuffer(c) ? c : Buffer.from(c);
+            totalBytes += buf.length;
+            if (totalBytes > maxBytes) {
+              abortedForSize = true;
+              chunks.length = 0;
+              req.destroy();
+              finish({ ok: false, status: res.statusCode || 0, error: 'Response too large' });
+              return;
+            }
+            chunks.push(buf);
+          });
           res.on('end', () => {
+            if (abortedForSize || settled) return;
             const raw = Buffer.concat(chunks).toString('utf8').trim();
             if (res.statusCode < 200 || res.statusCode >= 300) {
-              resolve({ ok: false, status: res.statusCode, error: raw || `HTTP ${res.statusCode}` });
+              finish({ ok: false, status: res.statusCode, error: raw || `HTTP ${res.statusCode}` });
               return;
             }
             try {
-              resolve({ ok: true, status: res.statusCode, data: raw ? JSON.parse(raw) : {} });
+              finish({ ok: true, status: res.statusCode, data: raw ? JSON.parse(raw) : {} });
             } catch {
-              resolve({ ok: false, status: res.statusCode, error: 'Invalid JSON' });
+              finish({ ok: false, status: res.statusCode, error: 'Invalid JSON' });
             }
           });
+          res.on('error', (err) => finish({ ok: false, status: 0, error: err.message }));
         });
         req.on('timeout', () => {
           req.destroy();
-          resolve({ ok: false, status: 0, error: 'Timeout' });
+          finish({ ok: false, status: 0, error: 'Timeout' });
         });
-        req.on('error', (err) => resolve({ ok: false, status: 0, error: err.message }));
+        req.on('error', (err) => finish({ ok: false, status: 0, error: err.message }));
         if (body !== null) {
           req.write(typeof body === 'string' ? body : JSON.stringify(body));
         }
@@ -640,7 +791,7 @@
       };
     }
 
-    ipcMain.handle('neko-hud:get-boot', async () => {
+    handleTrusted('neko-hud:get-boot', async () => {
       const prefs = loadPrefs();
       const assets = loadBootAssets(prefs);
       return {
@@ -654,11 +805,34 @@
       };
     });
 
-    ipcMain.handle('neko-hud:save-prefs', async (_event, patch) => {
-      return savePrefs(patch);
+    handleTrusted('neko-hud:save-prefs', async (_event, patch) => {
+      if (patch && typeof patch === 'object') {
+        if (patch.customAudioPath !== undefined && patch.customAudioPath !== '') {
+          if (typeof patch.customAudioPath !== 'string' || !resolveSafeCustomAssetPath(patch.customAudioPath, AUDIO_EXTS)) {
+            return { ok: false, error: 'Invalid customAudioPath' };
+          }
+        }
+        if (patch.customFrames !== undefined) {
+          if (!patch.customFrames || typeof patch.customFrames !== 'object') {
+            return { ok: false, error: 'Invalid customFrames' };
+          }
+          for (const k of FRAME_KEYS) {
+            const val = patch.customFrames[k];
+            if (val !== undefined && val !== '') {
+              if (typeof val !== 'string' || !resolveSafeCustomAssetPath(val, IMAGE_EXTS)) {
+                return { ok: false, error: `Invalid customFrames path: ${k}` };
+              }
+            }
+          }
+        }
+      }
+      const res = savePrefs(patch);
+      if (!res.ok) return { ok: false, error: res.error };
+      return res.prefs;
     });
 
-    ipcMain.handle('neko-hud:pick-audio', async (event) => {
+    handleTrusted('neko-hud:pick-audio', async (event) => {
+      let tmpDest = '';
       try {
         const dialog = electron && electron.dialog;
         const BrowserWindow = electron && electron.BrowserWindow;
@@ -678,25 +852,53 @@
         const ext = path.extname(filePath).toLowerCase();
         const mime = AUDIO_MIME_MAP[ext];
         if (!mime) return { ok: false, error: '不支持的音频格式' };
-        const b64 = readBase64Asset(filePath, 8 * 1024 * 1024);
-        if (!b64) return { ok: false, error: '音频文件为空或超过 8MB 限制' };
-        const prefs = savePrefs({ customAudioPath: filePath, soundSet: 'custom', soundEnabled: true });
+        const srcSt = fs.statSync(filePath);
+        if (!srcSt.isFile() || srcSt.size <= 0 || srcSt.size > 8 * 1024 * 1024) {
+          return { ok: false, error: '音频文件为空或超过 8MB 限制' };
+        }
+        fs.mkdirSync(CUSTOM_ASSETS_DIR, { recursive: true });
+        const destPath = path.join(CUSTOM_ASSETS_DIR, `custom_audio${ext}`);
+        tmpDest = path.join(CUSTOM_ASSETS_DIR, `.custom_audio.${process.pid}.${Date.now()}.tmp${ext}`);
+        fs.copyFileSync(filePath, tmpDest);
+        const b64 = readBase64Asset(tmpDest, 8 * 1024 * 1024);
+        if (!b64) {
+          try { fs.rmSync(tmpDest, { force: true }); } catch {}
+          tmpDest = '';
+          return { ok: false, error: '音频文件为空或超过 8MB 限制' };
+        }
+        fs.renameSync(tmpDest, destPath);
+        tmpDest = '';
+        for (const existingExt of Object.keys(AUDIO_MIME_MAP)) {
+          if (existingExt === ext) continue;
+          const oldSafe = resolveSafeCustomAssetPath(path.join(CUSTOM_ASSETS_DIR, `custom_audio${existingExt}`), AUDIO_EXTS);
+          if (oldSafe) {
+            try { fs.rmSync(oldSafe, { force: true }); } catch {}
+          }
+        }
+        const safeDest = resolveSafeCustomAssetPath(destPath, AUDIO_EXTS);
+        if (!safeDest) return { ok: false, error: '自定义音频路径校验失败' };
+        const saveRes = savePrefs({ customAudioPath: safeDest, soundSet: 'custom', soundEnabled: true });
+        if (!saveRes.ok) return { ok: false, error: saveRes.error };
         return {
           ok: true,
-          prefs,
+          prefs: saveRes.prefs,
           customAudio: {
-            path: filePath,
+            path: safeDest,
             name: path.basename(filePath),
             mime,
             b64
           }
         };
       } catch (err) {
+        if (tmpDest) {
+          try { fs.rmSync(tmpDest, { force: true }); } catch {}
+        }
         return { ok: false, error: err.message || '打开文件选择器失败' };
       }
     });
 
-    ipcMain.handle('neko-hud:pick-frame', async (event, frameKey) => {
+    handleTrusted('neko-hud:pick-frame', async (event, frameKey) => {
+      let tmpDest = '';
       try {
         const key = FRAME_KEYS.includes(frameKey) ? frameKey : 'idle';
         const dialog = electron && electron.dialog;
@@ -723,38 +925,62 @@
           return { ok: false, error: '图片为空或超过 6MB 限制' };
         }
         fs.mkdirSync(CUSTOM_ASSETS_DIR, { recursive: true });
+        const destPath = path.join(CUSTOM_ASSETS_DIR, `${key}${ext}`);
+        tmpDest = path.join(CUSTOM_ASSETS_DIR, `.${key}.${process.pid}.${Date.now()}.tmp${ext}`);
+        fs.copyFileSync(srcPath, tmpDest);
+        const dataUrl = readImageDataUrl(tmpDest, 6 * 1024 * 1024);
+        if (!dataUrl) {
+          try { fs.rmSync(tmpDest, { force: true }); } catch {}
+          tmpDest = '';
+          return { ok: false, error: '读取自定义图片失败' };
+        }
+        fs.renameSync(tmpDest, destPath);
+        tmpDest = '';
         for (const existingExt of Object.keys(IMAGE_MIME_MAP)) {
-          const oldFile = path.join(CUSTOM_ASSETS_DIR, `${key}${existingExt}`);
-          if (fs.existsSync(oldFile)) {
-            try { fs.rmSync(oldFile, { force: true }); } catch {}
+          if (existingExt === ext) continue;
+          const oldSafe = resolveSafeCustomAssetPath(path.join(CUSTOM_ASSETS_DIR, `${key}${existingExt}`), IMAGE_EXTS);
+          if (oldSafe) {
+            try { fs.rmSync(oldSafe, { force: true }); } catch {}
           }
         }
-        const destPath = path.join(CUSTOM_ASSETS_DIR, `${key}${ext}`);
-        fs.copyFileSync(srcPath, destPath);
-        const dataUrl = readImageDataUrl(destPath, 6 * 1024 * 1024);
-        if (!dataUrl) return { ok: false, error: '读取自定义图片失败' };
+        const safeDest = resolveSafeCustomAssetPath(destPath, IMAGE_EXTS);
+        if (!safeDest) return { ok: false, error: '自定义图片路径校验失败' };
 
         const current = loadPrefs();
-        const nextCustomFrames = { ...(current.customFrames || {}), [key]: destPath };
-        const prefs = savePrefs({ customFrames: nextCustomFrames });
-        return { ok: true, frameKey: key, dataUrl, prefs };
+        const nextCustomFrames = { ...(current.customFrames || {}), [key]: safeDest };
+        const saveRes = savePrefs({ customFrames: nextCustomFrames });
+        if (!saveRes.ok) return { ok: false, error: saveRes.error };
+        return { ok: true, frameKey: key, dataUrl, prefs: saveRes.prefs };
       } catch (err) {
+        if (tmpDest) {
+          try { fs.rmSync(tmpDest, { force: true }); } catch {}
+        }
         return { ok: false, error: err.message || '打开图片选择器失败' };
       }
     });
 
-    ipcMain.handle('neko-hud:reset-frames', async (_event, frameKey) => {
+    handleTrusted('neko-hud:reset-frames', async (_event, frameKey) => {
       try {
+        const rawSaved = readJsonSafe(PREFS_PATH);
+        const rawFrames = (rawSaved && rawSaved.customFrames && typeof rawSaved.customFrames === 'object')
+          ? rawSaved.customFrames
+          : {};
         const current = loadPrefs();
         const nextCustomFrames = { ...(current.customFrames || {}) };
         const targets = (frameKey && FRAME_KEYS.includes(frameKey)) ? [frameKey] : FRAME_KEYS;
         for (const k of targets) {
-          if (nextCustomFrames[k] && nextCustomFrames[k].startsWith(CUSTOM_ASSETS_DIR)) {
-            try { fs.rmSync(nextCustomFrames[k], { force: true }); } catch {}
+          const candidate = typeof rawFrames[k] === 'string' && rawFrames[k].trim()
+            ? rawFrames[k].trim()
+            : nextCustomFrames[k];
+          const safePath = candidate ? resolveSafeCustomAssetPath(candidate, IMAGE_EXTS) : null;
+          if (safePath) {
+            try { fs.rmSync(safePath, { force: true }); } catch {}
           }
           nextCustomFrames[k] = '';
         }
-        const prefs = savePrefs({ customFrames: nextCustomFrames });
+        const saveRes = savePrefs({ customFrames: nextCustomFrames });
+        if (!saveRes.ok) return { ok: false, error: saveRes.error };
+        const prefs = saveRes.prefs;
         const assets = loadBootAssets(prefs);
         return { ok: true, prefs, frames: assets.frames };
       } catch (err) {
@@ -762,7 +988,7 @@
       }
     });
 
-    ipcMain.handle('neko-hud:get-state', async (_event, convId, forceRefresh) => {
+    handleTrusted('neko-hud:get-state', async (_event, convId, forceRefresh) => {
       const normalizedConvId = typeof convId === 'string' ? convId.trim().toLowerCase() : '';
       const info = findSidecarServerInfo();
       if (info && info.port) {
@@ -770,7 +996,6 @@
         qs.set('convId', normalizedConvId);
         qs.set('strict', '1');
         if (forceRefresh) qs.set('refresh', '1');
-        if (info.token) qs.set('token', info.token);
         const host = info.host || '127.0.0.1';
         const headers = info.token ? { 'X-Sidecar-Token': info.token } : {};
         const summaryPromise = httpJsonRequest({
@@ -784,7 +1009,6 @@
         if (forceRefresh === 'turn-end') {
           const qQs = new URLSearchParams();
           qQs.set('refresh', '1');
-          if (info.token) qQs.set('token', info.token);
           quotaPromise = httpJsonRequest({
             host,
             port: info.port,
@@ -805,7 +1029,7 @@
       return getFallbackSummary(normalizedConvId, Boolean(forceRefresh));
     });
 
-    ipcMain.handle('neko-hud:get-breakdown', async (_event, convId) => {
+    handleTrusted('neko-hud:get-breakdown', async (_event, convId) => {
       const normalizedConvId = typeof convId === 'string' ? convId.trim().toLowerCase() : '';
       if (!UUID_RE.test(normalizedConvId)) {
         return {
@@ -833,7 +1057,6 @@
       const info = findSidecarServerInfo();
       if (info && info.port) {
         const qs = new URLSearchParams({ id: normalizedConvId });
-        if (info.token) qs.set('token', info.token);
         const res = await httpJsonRequest({
           host: info.host || '127.0.0.1',
           port: info.port,
@@ -867,14 +1090,13 @@
       };
     });
 
-    ipcMain.handle('neko-hud:list-conversations', async () => {
+    handleTrusted('neko-hud:list-conversations', async () => {
       const info = findSidecarServerInfo();
       if (info && info.port) {
-        const qs = info.token ? `?token=${encodeURIComponent(info.token)}` : '';
         const res = await httpJsonRequest({
           host: info.host || '127.0.0.1',
           port: info.port,
-          path: `/api/status${qs}`,
+          path: '/api/status',
           headers: info.token ? { 'X-Sidecar-Token': info.token } : {},
           timeoutMs: 1500
         });
@@ -898,7 +1120,7 @@
     const RESTART_COOLDOWN_MS = 3000;
     const RESTART_PS_SCRIPT = 'D:\\RJ\\ai\\总工作区\\工作区\\工具系统\\通用工具\\17_Agent脚本\\Gemini\\restart-antigravity.ps1';
 
-    ipcMain.handle('neko:restart-app', async () => {
+    handleTrusted('neko:restart-app', async () => {
       if (process.platform !== 'win32') {
         return { ok: false, error: '当前仅支持 Windows 客户端重启' };
       }
@@ -955,7 +1177,7 @@
         try {
           if (fs.existsSync(logPath)) {
             const curMtimeMs = fs.statSync(logPath).mtimeMs || 0;
-            if (!hadLog || curMtimeMs > prevMtimeMs || curMtimeMs >= now - 100) {
+            if (!hadLog || curMtimeMs > prevMtimeMs) {
               return { ok: true };
             }
           }

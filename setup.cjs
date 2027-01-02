@@ -31,7 +31,9 @@ function resolveNodeExecutable() {
 }
 
 function resolveAntigravityResourcesDir(explicitDir) {
-  if (explicitDir && fs.existsSync(path.join(explicitDir, 'app.asar'))) return explicitDir;
+  if (explicitDir) {
+    return fs.existsSync(path.join(explicitDir, 'app.asar')) ? path.resolve(explicitDir) : '';
+  }
   const candidates = [];
   if (process.platform === 'win32') {
     const localApp = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
@@ -91,6 +93,51 @@ function stripHudMarkers(text) {
   return String(text || '').replace(re, '').trimEnd();
 }
 
+function getProcessCommandLine(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return '';
+  if (process.platform === 'win32') {
+    try {
+      const out = execFileSync(
+        'powershell.exe',
+        [
+          '-NoProfile',
+          '-NonInteractive',
+          '-Command',
+          `(Get-CimInstance Win32_Process -Filter "ProcessId=${pid}" -ErrorAction SilentlyContinue).CommandLine`
+        ],
+        { encoding: 'utf8', timeout: 4000, stdio: ['ignore', 'pipe', 'ignore'] }
+      ).trim();
+      if (out) return out;
+    } catch {}
+    try {
+      const out = execFileSync(
+        'wmic.exe',
+        ['process', 'where', `ProcessId=${pid}`, 'get', 'CommandLine', '/VALUE'],
+        { encoding: 'utf8', timeout: 4000, stdio: ['ignore', 'pipe', 'ignore'] }
+      );
+      const m = /CommandLine=(.*)/i.exec(out || '');
+      return m ? m[1].trim() : '';
+    } catch {
+      return '';
+    }
+  }
+  try {
+    const procCmdline = `/proc/${pid}/cmdline`;
+    if (fs.existsSync(procCmdline)) {
+      return fs.readFileSync(procCmdline, 'utf8').replace(/\0+/g, ' ').trim();
+    }
+  } catch {}
+  try {
+    return execFileSync('ps', ['-p', String(pid), '-o', 'command='], {
+      encoding: 'utf8',
+      timeout: 3000,
+      stdio: ['ignore', 'pipe', 'ignore']
+    }).trim();
+  } catch {
+    return '';
+  }
+}
+
 function restartRunningSidecarServer() {
   const killedPids = new Set();
   const ptrCandidates = [
@@ -102,7 +149,9 @@ function restartRunningSidecarServer() {
       if (!fs.existsSync(fp)) continue;
       const info = JSON.parse(fs.readFileSync(fp, 'utf8'));
       const pid = Number(info && info.pid);
-      if (pid > 0 && pid !== process.pid && !killedPids.has(pid)) {
+      if (Number.isInteger(pid) && pid > 0 && pid !== process.pid && !killedPids.has(pid)) {
+        const cmdLine = getProcessCommandLine(pid);
+        if (!cmdLine || !/server\.cjs/i.test(cmdLine)) continue;
         process.kill(pid, 'SIGTERM');
         killedPids.add(pid);
       }
@@ -233,7 +282,20 @@ function buildPatchedAsar(resourcesDir, stripOnly = false) {
       execFileSync(process.execPath, ['--check', checkPath], { stdio: 'pipe' });
     }
 
-    fs.copyFileSync(candidatePath, stagedPath);
+    const stagedTmp = `${stagedPath}.tmp.${process.pid}.${Date.now()}`;
+    try {
+      fs.copyFileSync(candidatePath, stagedTmp);
+      const fd = fs.openSync(stagedTmp, 'r+');
+      try {
+        fs.fsyncSync(fd);
+      } finally {
+        fs.closeSync(fd);
+      }
+      fs.renameSync(stagedTmp, stagedPath);
+    } catch (err) {
+      try { fs.rmSync(stagedTmp, { force: true }); } catch {}
+      throw err;
+    }
     return { ok: true, asarPath, stagedPath };
   } finally {
     try {
@@ -242,29 +304,54 @@ function buildPatchedAsar(resourcesDir, stripOnly = false) {
   }
 }
 
+const LOCK_ERROR_CODES = new Set(['EBUSY', 'EPERM', 'EACCES']);
+
 function trySwapStagedAsar(asarPath, stagedPath, allowKill) {
-  if (!fs.existsSync(stagedPath)) return { applied: false, reason: 'No staged asar' };
+  if (!fs.existsSync(stagedPath)) return { applied: false, reason: 'No staged asar', locked: false };
   if (allowKill && isAntigravityRunning()) {
     killAntigravityWindows();
   }
-  const tmpPrev = `${asarPath}.prev.${Date.now()}`;
+  const tmpPrev = `${asarPath}.prev.${process.pid}.${Date.now()}`;
+  let backupComplete = false;
   try {
     // On Windows, if Antigravity.exe is running, app.asar is locked and rename/copy will throw EBUSY/EPERM.
     const fd = fs.openSync(asarPath, 'r+');
     fs.closeSync(fd);
+    const origSize = fs.statSync(asarPath).size;
     fs.copyFileSync(asarPath, tmpPrev);
+    const backupSize = fs.statSync(tmpPrev).size;
+    if (backupSize !== origSize) {
+      throw new Error(`Backup size mismatch: expected ${origSize}, got ${backupSize}`);
+    }
+    backupComplete = true;
+    const stagedSize = fs.statSync(stagedPath).size;
     fs.copyFileSync(stagedPath, asarPath);
+    const swappedSize = fs.statSync(asarPath).size;
+    if (swappedSize !== stagedSize) {
+      throw new Error(`Swapped ASAR size mismatch: expected ${stagedSize}, got ${swappedSize}`);
+    }
     fs.rmSync(stagedPath, { force: true });
     fs.rmSync(tmpPrev, { force: true });
     return { applied: true };
   } catch (err) {
+    if (backupComplete) {
+      try {
+        if (fs.existsSync(tmpPrev)) {
+          fs.copyFileSync(tmpPrev, asarPath);
+        }
+      } catch {}
+    }
     try {
       if (fs.existsSync(tmpPrev)) {
-        fs.copyFileSync(tmpPrev, asarPath);
         fs.rmSync(tmpPrev, { force: true });
       }
     } catch {}
-    return { applied: false, reason: err.code || err.message, locked: true };
+    const code = err && err.code;
+    return {
+      applied: false,
+      reason: code || (err && err.message) || String(err),
+      locked: LOCK_ERROR_CODES.has(code)
+    };
   }
 }
 
@@ -378,11 +465,41 @@ async function runDoctor(args, resourcesDir) {
   if (failCount > 0) process.exitCode = 1;
 }
 
+function parseInstallDirArg(args) {
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (arg === '--install-dir') {
+      const val = args[i + 1];
+      if (!val || val.startsWith('--')) {
+        return { explicit: true, value: '', error: 'Missing path argument for --install-dir' };
+      }
+      return { explicit: true, value: val, error: '' };
+    }
+    if (arg.startsWith('--install-dir=')) {
+      const val = arg.slice('--install-dir='.length);
+      if (!val) {
+        return { explicit: true, value: '', error: 'Missing path argument for --install-dir' };
+      }
+      return { explicit: true, value: val, error: '' };
+    }
+  }
+  return { explicit: false, value: '', error: '' };
+}
+
 async function main() {
   const args = process.argv.slice(2);
-  const idxDir = args.indexOf('--install-dir');
-  const explicitDir = idxDir !== -1 ? args[idxDir + 1] : '';
-  const resourcesDir = resolveAntigravityResourcesDir(explicitDir);
+  const installDirArg = parseInstallDirArg(args);
+  if (installDirArg.error) {
+    console.error(`[gemini-neko-cockpit] ${installDirArg.error}`);
+    process.exit(1);
+  }
+  const resourcesDir = installDirArg.explicit
+    ? resolveAntigravityResourcesDir(installDirArg.value)
+    : resolveAntigravityResourcesDir('');
+  if (installDirArg.explicit && !resourcesDir) {
+    console.error(`[gemini-neko-cockpit] Invalid --install-dir (app.asar not found): ${installDirArg.value}`);
+    process.exit(1);
+  }
 
   if (args.includes('--check')) {
     checkStatus(resourcesDir);
@@ -447,7 +564,17 @@ async function main() {
   }
 }
 
-main().catch((err) => {
-  console.error('[gemini-neko-cockpit] Setup failed:', err);
-  process.exit(1);
-});
+module.exports = {
+  resolveAntigravityResourcesDir,
+  parseInstallDirArg,
+  getProcessCommandLine,
+  restartRunningSidecarServer,
+  trySwapStagedAsar
+};
+
+if (require.main === module) {
+  main().catch((err) => {
+    console.error('[gemini-neko-cockpit] Setup failed:', err);
+    process.exit(1);
+  });
+}
