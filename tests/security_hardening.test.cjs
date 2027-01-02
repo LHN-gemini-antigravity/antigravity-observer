@@ -15,7 +15,7 @@ const SETUP_PATH = path.join(REPO_ROOT, 'setup.cjs');
 const PATCHER_PATH = path.join(REPO_ROOT, 'src', 'asar_patcher.js');
 
 const { readAsarLayout, patchAsarArchive } = require(PATCHER_PATH);
-const { trySwapStagedAsar, parseInstallDirArg } = require(SETUP_PATH);
+const { trySwapStagedAsar, parseInstallDirArg, parseCliArgs } = require(SETUP_PATH);
 
 function makeBridgeHarness(fakeHome, { fsOverride = null, dialogImpl = null, platform = process.platform, killImpl = null } = {}) {
   const bridgeCode = fs.readFileSync(BRIDGE_PATH, 'utf8');
@@ -432,6 +432,94 @@ describe('security hardening negtests', () => {
       assert.match(String(err.stderr), /Missing path argument/);
     }
     assert.equal(missingArgFailed, true);
+  });
+
+  it('CLI hardening: supports --help/-h and rejects unknown flags, positional args, and bad combos without modifying files', () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'neko-sec-cli-'));
+    try {
+      const fakeConfigDir = path.join(tmpRoot, 'cfg');
+      const fakeResourcesDir = path.join(tmpRoot, 'resources');
+      fs.mkdirSync(fakeConfigDir, { recursive: true });
+      fs.mkdirSync(fakeResourcesDir, { recursive: true });
+      const fakeAsarPath = path.join(fakeResourcesDir, 'app.asar');
+      buildMinimalAsar(fakeAsarPath, {
+        'dist/main.js': 'console.log("main");\n',
+        'dist/preload.js': 'console.log("preload");\n'
+      });
+      const beforeAsar = fs.readFileSync(fakeAsarPath);
+      const env = { ...process.env, ANTIGRAVITY_CONFIG_DIR: fakeConfigDir };
+
+      // Positive cases: --help and -h print usage and exit 0 without touching fake dirs
+      for (const flag of ['--help', '-h']) {
+        const out = execFileSync(process.execPath, [SETUP_PATH, flag], {
+          env,
+          stdio: 'pipe',
+          encoding: 'utf8'
+        });
+        assert.match(out, /Usage: node setup\.cjs/);
+        assert.match(out, /--check/);
+        assert.match(out, /--install-dir/);
+        assert.match(out, /--uninstall/);
+        assert.match(out, /--apply-staged/);
+        assert.match(out, /--sidecar-only/);
+      }
+
+      // --help with explicit temp --install-dir also exits 0 without touching fake app.asar
+      const helpWithDir = execFileSync(process.execPath, [SETUP_PATH, '--install-dir', fakeResourcesDir, '--help'], {
+        env,
+        stdio: 'pipe',
+        encoding: 'utf8'
+      });
+      assert.match(helpWithDir, /Usage: node setup\.cjs/);
+
+      // Negative cases (negtests): unknown flags, short flags, positional args, conflicts, invalid combos
+      const badCases = [
+        { args: ['--bogus-flag-xyz', '--install-dir', fakeResourcesDir], pattern: /Unknown option: --bogus-flag-xyz/ },
+        { args: ['-z', '--install-dir', fakeResourcesDir], pattern: /Unknown option: -z/ },
+        { args: ['--install-dir', fakeResourcesDir, 'unexpected-positional'], pattern: /Unexpected argument: unexpected-positional/ },
+        { args: ['--install-dir', '-h'], pattern: /Missing path argument for --install-dir/ },
+        { args: ['--check', '--uninstall', '--install-dir', fakeResourcesDir], pattern: /Conflicting mode options/ },
+        { args: ['--json', '--install-dir', fakeResourcesDir], pattern: /Option --json is only supported with --doctor/ },
+        { args: ['--sidecar-only', '--check', '--install-dir', fakeResourcesDir], pattern: /Option --sidecar-only cannot be combined/ },
+        { args: ['--check', '--kill', '--install-dir', fakeResourcesDir], pattern: /Options --kill\/--relaunch cannot be combined/ },
+        { args: ['--install-dir', fakeResourcesDir, '--install-dir', fakeResourcesDir], pattern: /Duplicate --install-dir option/ }
+      ];
+
+      for (const tc of badCases) {
+        let failed = false;
+        try {
+          execFileSync(process.execPath, [SETUP_PATH, ...tc.args], {
+            env,
+            stdio: 'pipe',
+            encoding: 'utf8'
+          });
+        } catch (err) {
+          failed = true;
+          assert.notEqual(err.status, 0, `Expected non-zero exit for ${tc.args.join(' ')}`);
+          assert.match(String(err.stderr), tc.pattern, `Unexpected stderr for ${tc.args.join(' ')}`);
+        }
+        assert.equal(failed, true, `Expected failure for ${tc.args.join(' ')}`);
+      }
+
+      // Prove zero side effects: fake config dir stays empty and fake app.asar is byte-identical
+      assert.deepEqual(fs.readdirSync(fakeConfigDir), []);
+      assert.deepEqual(fs.readdirSync(fakeResourcesDir), ['app.asar']);
+      assert.deepEqual(fs.readFileSync(fakeAsarPath), beforeAsar);
+
+      // Pure parser unit checks for valid combinations
+      assert.equal(parseCliArgs([]).error, '');
+      assert.equal(parseCliArgs(['--sidecar-only']).sidecarOnly, true);
+      assert.equal(parseCliArgs(['--kill', '--relaunch']).relaunch, true);
+      assert.equal(parseCliArgs(['--doctor', '--json']).json, true);
+      assert.equal(parseCliArgs(['--uninstall', '--kill', '--relaunch']).uninstall, true);
+      assert.equal(parseCliArgs(['--apply-staged', '--kill', '--relaunch']).applyStaged, true);
+      assert.equal(parseCliArgs(['--install-dir=D:\\custom\\res', '--check']).installDir.value, 'D:\\custom\\res');
+      assert.equal(parseCliArgs(['--help']).help, true);
+      assert.equal(parseCliArgs(['-h']).help, true);
+      assert.match(parseCliArgs(['--install-dir', '--help']).error, /Missing path argument/);
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
   });
 
   it('P2-14: asar_patcher rejects tampered headerSize2 and writes atomically without leftover tmp files', () => {
