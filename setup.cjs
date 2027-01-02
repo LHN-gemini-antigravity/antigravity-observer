@@ -824,35 +824,53 @@ function formatUsage() {
   ].join('\n');
 }
 
-function parseInstallDirArg(args) {
-  let explicit = false;
-  let value = '';
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i];
-    if (arg === '--install-dir') {
-      if (explicit) {
-        return { explicit: true, value: '', error: 'Duplicate --install-dir option' };
-      }
-      const val = args[i + 1];
-      if (!val || val.startsWith('-')) {
-        return { explicit: true, value: '', error: 'Missing path argument for --install-dir' };
-      }
-      explicit = true;
-      value = val;
-      i += 1;
-    } else if (arg.startsWith('--install-dir=')) {
-      if (explicit) {
-        return { explicit: true, value: '', error: 'Duplicate --install-dir option' };
-      }
-      const val = arg.slice('--install-dir='.length);
-      if (!val) {
-        return { explicit: true, value: '', error: 'Missing path argument for --install-dir' };
-      }
-      explicit = true;
-      value = val;
+function consumeInstallDirArg(args, index, current) {
+  const arg = args[index];
+  let rawVal;
+  let consumed = 0;
+
+  if (arg === '--install-dir') {
+    if (current.explicit) {
+      return { handled: true, consumed: 0, state: { explicit: true, value: '', error: 'Duplicate --install-dir option' } };
     }
+    rawVal = args[index + 1];
+    consumed = 1;
+  } else if (arg.startsWith('--install-dir=')) {
+    if (current.explicit) {
+      return { handled: true, consumed: 0, state: { explicit: true, value: '', error: 'Duplicate --install-dir option' } };
+    }
+    rawVal = arg.slice('--install-dir='.length);
+  } else {
+    return { handled: false, consumed: 0, state: current };
   }
-  return { explicit, value, error: '' };
+
+  if (typeof rawVal !== 'string' || !rawVal.trim()) {
+    return { handled: true, consumed: 0, state: { explicit: true, value: '', error: 'Missing path argument for --install-dir' } };
+  }
+  if (rawVal.trim().startsWith('-')) {
+    return {
+      handled: true,
+      consumed: 0,
+      state: {
+        explicit: true,
+        value: '',
+        error: `Missing path argument for --install-dir (option-like value rejected: ${rawVal})`
+      }
+    };
+  }
+  return { handled: true, consumed, state: { explicit: true, value: rawVal, error: '' } };
+}
+
+function parseInstallDirArg(args) {
+  let state = { explicit: false, value: '', error: '' };
+  for (let i = 0; i < args.length; i++) {
+    const step = consumeInstallDirArg(args, i, state);
+    if (!step.handled) continue;
+    state = step.state;
+    if (state.error) return state;
+    i += step.consumed;
+  }
+  return state;
 }
 
 function parseCliArgs(args) {
@@ -909,31 +927,14 @@ function parseCliArgs(args) {
       opts.noWsl = true;
       continue;
     }
-    if (arg === '--install-dir') {
-      if (opts.installDir.explicit) {
-        opts.error = 'Duplicate --install-dir option';
+    const installDirStep = consumeInstallDirArg(args, i, opts.installDir);
+    if (installDirStep.handled) {
+      opts.installDir = installDirStep.state;
+      if (opts.installDir.error) {
+        opts.error = opts.installDir.error;
         return opts;
       }
-      const val = args[i + 1];
-      if (!val || val.startsWith('-')) {
-        opts.error = 'Missing path argument for --install-dir';
-        return opts;
-      }
-      opts.installDir = { explicit: true, value: val, error: '' };
-      i += 1;
-      continue;
-    }
-    if (arg.startsWith('--install-dir=')) {
-      if (opts.installDir.explicit) {
-        opts.error = 'Duplicate --install-dir option';
-        return opts;
-      }
-      const val = arg.slice('--install-dir='.length);
-      if (!val) {
-        opts.error = 'Missing path argument for --install-dir';
-        return opts;
-      }
-      opts.installDir = { explicit: true, value: val, error: '' };
+      i += installDirStep.consumed;
       continue;
     }
     if (arg === '--help' || arg === '-h') {
@@ -995,6 +996,10 @@ function parseCliArgs(args) {
   }
   if (opts.sidecarOnly && modes.length > 0) {
     opts.error = `Option --sidecar-only cannot be combined with ${modes.join(', ')}`;
+    return opts;
+  }
+  if (opts.sidecarOnly && (opts.kill || opts.relaunch)) {
+    opts.error = 'Options --kill/--relaunch cannot be combined with --sidecar-only';
     return opts;
   }
   if ((opts.kill || opts.relaunch) && (opts.check || opts.doctor)) {

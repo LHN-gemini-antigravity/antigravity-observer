@@ -418,7 +418,12 @@ describe('security hardening negtests', () => {
     assert.equal(parseInstallDirArg(['--check', '--install-dir']).error.length > 0, true);
     assert.equal(parseInstallDirArg(['--check', '--install-dir', '--doctor']).error.length > 0, true);
     assert.equal(parseInstallDirArg(['--check', '--install-dir=']).error.length > 0, true);
+    assert.equal(parseInstallDirArg(['--check', '--install-dir=   ']).error.length > 0, true);
+    assert.equal(parseInstallDirArg(['--check', '--install-dir=-h']).error.length > 0, true);
+    assert.equal(parseInstallDirArg(['--check', '--install-dir=--doctor']).error.length > 0, true);
     assert.equal(parseInstallDirArg(['--check', '--install-dir', 'D:\\valid']).value, 'D:\\valid');
+    assert.equal(parseInstallDirArg(['--install-dir=D:\\valid']).value, 'D:\\valid');
+    assert.equal(parseInstallDirArg(['--install-dir', 'D:\\a', '--install-dir=D:\\b']).error, 'Duplicate --install-dir option');
 
     let missingArgFailed = false;
     try {
@@ -478,9 +483,17 @@ describe('security hardening negtests', () => {
         { args: ['-z', '--install-dir', fakeResourcesDir], pattern: /Unknown option: -z/ },
         { args: ['--install-dir', fakeResourcesDir, 'unexpected-positional'], pattern: /Unexpected argument: unexpected-positional/ },
         { args: ['--install-dir', '-h'], pattern: /Missing path argument for --install-dir/ },
+        { args: ['--install-dir=-h'], pattern: /Missing path argument for --install-dir/ },
+        { args: ['--install-dir=--check'], pattern: /Missing path argument for --install-dir/ },
+        { args: ['--install-dir='], pattern: /Missing path argument for --install-dir/ },
+        { args: ['--install-dir=   '], pattern: /Missing path argument for --install-dir/ },
+        { args: ['--install-dir= -h'], pattern: /Missing path argument for --install-dir/ },
         { args: ['--check', '--uninstall', '--install-dir', fakeResourcesDir], pattern: /Conflicting mode options/ },
         { args: ['--json', '--install-dir', fakeResourcesDir], pattern: /Option --json is only supported with --doctor/ },
         { args: ['--sidecar-only', '--check', '--install-dir', fakeResourcesDir], pattern: /Option --sidecar-only cannot be combined/ },
+        { args: ['--sidecar-only', '--kill', '--install-dir', fakeResourcesDir], pattern: /Options --kill\/--relaunch cannot be combined with --sidecar-only/ },
+        { args: ['--sidecar-only', '--relaunch', '--install-dir', fakeResourcesDir], pattern: /Options --kill\/--relaunch cannot be combined with --sidecar-only/ },
+        { args: ['--sidecar-only', '--kill', '--relaunch', '--install-dir', fakeResourcesDir], pattern: /Options --kill\/--relaunch cannot be combined with --sidecar-only/ },
         { args: ['--check', '--kill', '--install-dir', fakeResourcesDir], pattern: /Options --kill\/--relaunch cannot be combined/ },
         { args: ['--install-dir', fakeResourcesDir, '--install-dir', fakeResourcesDir], pattern: /Duplicate --install-dir option/ }
       ];
@@ -517,6 +530,13 @@ describe('security hardening negtests', () => {
       assert.equal(parseCliArgs(['--help']).help, true);
       assert.equal(parseCliArgs(['-h']).help, true);
       assert.match(parseCliArgs(['--install-dir', '--help']).error, /Missing path argument/);
+      assert.match(parseCliArgs(['--install-dir=-h']).error, /Missing path argument/);
+      assert.match(parseCliArgs(['--install-dir=--check']).error, /Missing path argument/);
+      assert.match(parseCliArgs(['--install-dir=']).error, /Missing path argument/);
+      assert.match(parseCliArgs(['--install-dir=   ']).error, /Missing path argument/);
+      assert.match(parseCliArgs(['--sidecar-only', '--kill']).error, /--kill\/--relaunch.*--sidecar-only/);
+      assert.match(parseCliArgs(['--sidecar-only', '--relaunch']).error, /--kill\/--relaunch.*--sidecar-only/);
+      assert.equal(parseCliArgs(['--install-dir', 'a', '--install-dir=b']).error, 'Duplicate --install-dir option');
     } finally {
       fs.rmSync(tmpRoot, { recursive: true, force: true });
     }
@@ -644,6 +664,444 @@ describe('security hardening negtests', () => {
       process.kill(child.pid, 0);
     } finally {
       try { child.kill('SIGKILL'); } catch {}
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('v1.6.0: registers pick-audio, reset-audio, forget-account, get-daily-tokens and rejects untrusted senderFrame', async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'neko-sec-v16-ipc-'));
+    try {
+      const h = makeBridgeHarness(path.join(tmpRoot, 'home'));
+      const newChannels = [
+        'neko-hud:pick-audio',
+        'neko-hud:reset-audio',
+        'neko-hud:forget-account',
+        'neko-hud:get-daily-tokens'
+      ];
+      const evilEvents = [
+        {},
+        { sender: h.fakeSender, senderFrame: null },
+        { sender: h.fakeSender, senderFrame: { url: 'https://evil.example.com/', parent: null } },
+        { sender: h.fakeSender, senderFrame: { url: 'http://127.0.0.1.evil.com:8080/', parent: null } },
+        { sender: h.fakeSender, senderFrame: { url: 'file:///app/index.html', parent: {} } },
+        { sender: {}, senderFrame: h.fakeFrame }
+      ];
+      for (const ch of newChannels) {
+        const fn = h.handlers.get(ch);
+        assert.equal(typeof fn, 'function', `Expected handler registered for ${ch}`);
+        for (const ev of evilEvents) {
+          const res = await fn(ev, 'release');
+          assert.equal(res && res.ok, false, `${ch} should reject untrusted senderFrame`);
+          assert.match(String(res && res.error), /Untrusted/i);
+        }
+      }
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('v1.6.0 pick-audio & reset-audio: blocks path traversal, sibling prefix, symlinks, bad ext/size, and preserves old audio on copy error', async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'neko-sec-audio-'));
+    try {
+      const fakeHome = path.join(tmpRoot, 'home');
+      const srcDir = path.join(tmpRoot, 'src');
+      fs.mkdirSync(srcDir, { recursive: true });
+
+      const baseHarness = makeBridgeHarness(fakeHome);
+      const customSoundsDir = path.join(baseHarness.pluginDir, 'assets', 'custom_sounds');
+      fs.mkdirSync(customSoundsDir, { recursive: true });
+      fs.mkdirSync(baseHarness.customAssetsDir, { recursive: true });
+
+      const parentCanaryWav = path.join(baseHarness.pluginDir, 'canary_parent.wav');
+      const siblingSoundsDir = `${customSoundsDir}-evil`;
+      fs.mkdirSync(siblingSoundsDir, { recursive: true });
+      const siblingCanaryWav = path.join(siblingSoundsDir, 'press.wav');
+      const traversalWav = path.join(customSoundsDir, '..', '..', 'canary_parent.wav');
+      const badExtAudio = path.join(customSoundsDir, 'bad.txt');
+      const validReviewWav = path.join(customSoundsDir, 'review.wav');
+      const validReleaseWav = path.join(customSoundsDir, 'release.wav');
+
+      fs.writeFileSync(parentCanaryWav, Buffer.from('PARENT_WAV_CANARY'));
+      fs.writeFileSync(siblingCanaryWav, Buffer.from('SIBLING_WAV_CANARY'));
+      fs.writeFileSync(badExtAudio, Buffer.from('TXT_CANARY'));
+      fs.writeFileSync(validReviewWav, Buffer.from('VALID_REVIEW_WAV'));
+      fs.writeFileSync(validReleaseWav, Buffer.from('OLD_RELEASE_WAV'));
+
+      let symlinkWav = '';
+      try {
+        const candidateLink = path.join(customSoundsDir, 'complete.wav');
+        fs.symlinkSync(parentCanaryWav, candidateLink, 'file');
+        symlinkWav = candidateLink;
+      } catch {}
+
+      // 1) save-prefs rejects non-object customSounds and traversal/sibling/bad-ext/symlink paths
+      const badObjRes = await baseHarness.handlers.get('neko-hud:save-prefs')(baseHarness.trustedEvent, {
+        customSounds: 'not-an-object'
+      });
+      assert.equal(badObjRes.ok, false);
+      for (const badPath of [siblingCanaryWav, traversalWav, badExtAudio, ...(symlinkWav ? [symlinkWav] : [])]) {
+        const res = await baseHarness.handlers.get('neko-hud:save-prefs')(baseHarness.trustedEvent, {
+          customSounds: { press: badPath }
+        });
+        assert.equal(res.ok, false, `save-prefs should reject customSounds path: ${badPath}`);
+      }
+
+      // 2) get-boot refuses to load tampered customSounds paths
+      const tamperedPrefs = {
+        prefsVersion: 2,
+        customAudioPath: siblingCanaryWav,
+        customSounds: {
+          press: siblingCanaryWav,
+          release: traversalWav,
+          complete: symlinkWav || badExtAudio,
+          review: validReviewWav
+        }
+      };
+      fs.writeFileSync(baseHarness.prefsPath, JSON.stringify(tamperedPrefs, null, 2), 'utf8');
+      const boot = await baseHarness.handlers.get('neko-hud:get-boot')(baseHarness.trustedEvent);
+      assert.equal(boot.ok, true);
+      assert.equal(boot.customSounds.press, null);
+      assert.equal(boot.customSounds.release, null);
+      assert.equal(boot.customSounds.complete, null);
+      assert.equal(boot.customSounds.review.b64, Buffer.from('VALID_REVIEW_WAV').toString('base64'));
+
+      // 3) reset-audio (including traversal slot) deletes ONLY safe file inside custom_sounds
+      fs.writeFileSync(baseHarness.prefsPath, JSON.stringify(tamperedPrefs, null, 2), 'utf8');
+      const resetRes = await baseHarness.handlers.get('neko-hud:reset-audio')(baseHarness.trustedEvent, '../../evil');
+      assert.equal(resetRes.ok, true);
+      assert.equal(fs.existsSync(parentCanaryWav), true);
+      assert.equal(fs.existsSync(siblingCanaryWav), true);
+      assert.equal(fs.existsSync(badExtAudio), true);
+      if (symlinkWav) assert.equal(fs.existsSync(symlinkWav), true);
+      assert.equal(fs.existsSync(validReviewWav), false);
+
+      // 4) pick-audio rejects unsupported extension, empty file, and >8MB file
+      const srcTxt = path.join(srcDir, 'evil.txt');
+      const srcEmpty = path.join(srcDir, 'empty.wav');
+      const srcTooBig = path.join(srcDir, 'huge.wav');
+      const srcGood = path.join(srcDir, 'good.wav');
+      fs.writeFileSync(srcTxt, Buffer.from('NOT_AUDIO'));
+      fs.writeFileSync(srcEmpty, Buffer.alloc(0));
+      fs.writeFileSync(srcTooBig, Buffer.alloc(8 * 1024 * 1024 + 1, 0));
+      fs.writeFileSync(srcGood, Buffer.from('NEW_GOOD_WAV'));
+
+      let nextPicked = srcTxt;
+      const hPick = makeBridgeHarness(fakeHome, {
+        dialogImpl: async () => ({ canceled: false, filePaths: [nextPicked] })
+      });
+      assert.equal((await hPick.handlers.get('neko-hud:pick-audio')(hPick.trustedEvent, 'release')).ok, false);
+      nextPicked = srcEmpty;
+      assert.equal((await hPick.handlers.get('neko-hud:pick-audio')(hPick.trustedEvent, 'release')).ok, false);
+      nextPicked = srcTooBig;
+      assert.equal((await hPick.handlers.get('neko-hud:pick-audio')(hPick.trustedEvent, 'release')).ok, false);
+      assert.deepEqual(fs.readFileSync(validReleaseWav), Buffer.from('OLD_RELEASE_WAV'));
+
+      // 5) pick-audio sanitizes traversal slot to 'release' inside custom_sounds
+      nextPicked = srcGood;
+      const safeSlotRes = await hPick.handlers.get('neko-hud:pick-audio')(hPick.trustedEvent, '../../escape');
+      assert.equal(safeSlotRes.ok, true);
+      assert.equal(safeSlotRes.slot, 'release');
+      assert.equal(path.dirname(safeSlotRes.customSound.path), fs.realpathSync(customSoundsDir));
+      assert.equal(fs.existsSync(parentCanaryWav), true);
+
+      // 6) pick-audio keeps existing file and cleans tmp when copyFileSync fails
+      fs.writeFileSync(validReleaseWav, Buffer.from('KEEP_ME_WAV'));
+      let failedTmp = '';
+      const failCopyFs = Object.assign(Object.create(fs), {
+        copyFileSync(_s, dest) {
+          if (String(dest).includes('.tmp')) {
+            failedTmp = String(dest);
+            fs.writeFileSync(dest, Buffer.from('PARTIAL'));
+          }
+          throw new Error('simulated audio copy failure');
+        }
+      });
+      const hFailCopy = makeBridgeHarness(fakeHome, {
+        fsOverride: failCopyFs,
+        dialogImpl: async () => ({ canceled: false, filePaths: [srcGood] })
+      });
+      const copyErrRes = await hFailCopy.handlers.get('neko-hud:pick-audio')(hFailCopy.trustedEvent, 'release');
+      assert.equal(copyErrRes.ok, false);
+      assert.deepEqual(fs.readFileSync(validReleaseWav), Buffer.from('KEEP_ME_WAV'));
+      if (failedTmp) assert.equal(fs.existsSync(failedTmp), false);
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('v1.6.0 forget-account: enforces loopback host, X-Sidecar-Token header, response validation, 4MB cap, and safe keys', async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'neko-sec-forget-'));
+    const expectedToken = 'tok-forget-secret';
+    let mode = 'auth-check';
+    const seen = [];
+    const server = http.createServer((req, res) => {
+      const chunks = [];
+      req.on('data', (c) => chunks.push(c));
+      req.on('end', () => {
+        seen.push({
+          url: req.url,
+          method: req.method,
+          tokenHeader: req.headers['x-sidecar-token'],
+          body: Buffer.concat(chunks).toString('utf8')
+        });
+        if (mode === 'auth-check') {
+          if (req.headers['x-sidecar-token'] !== expectedToken) {
+            res.writeHead(401, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ ok: false, error: 'Unauthorized' }));
+            return;
+          }
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ ok: true, accountQuotas: [{ email: 'from-sidecar@example.com', updatedAtMs: 1 }] }));
+          return;
+        }
+        if (mode === 'invalid-json') {
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end('{not-valid-json');
+          return;
+        }
+        if (mode === 'bad-shape') {
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ ok: true, accountQuotas: 'corrupted' }));
+          return;
+        }
+        if (mode === 'too-big') {
+          res.writeHead(200, { 'Content-Type': 'application/json', 'Transfer-Encoding': 'chunked' });
+          const bigChunk = Buffer.alloc(256 * 1024, 'x');
+          let sent = 0;
+          const pump = () => {
+            if (res.destroyed || sent >= 24) {
+              try { res.end(); } catch {}
+              return;
+            }
+            sent += 1;
+            res.write(bigChunk, () => setTimeout(pump, 2));
+          };
+          pump();
+        }
+      });
+    });
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const port = server.address().port;
+    try {
+      const fakeHome = path.join(tmpRoot, 'home');
+      const h = makeBridgeHarness(fakeHome);
+      fs.mkdirSync(h.pluginDir, { recursive: true });
+      const quotasPath = path.join(h.pluginDir, 'account_quotas.json');
+      const seedQuotas = () => {
+        fs.writeFileSync(
+          quotasPath,
+          JSON.stringify({
+            version: 1,
+            accounts: {
+              'alice@example.com': { email: 'alice@example.com', updatedAtMs: 200 },
+              'bob@example.com': { email: 'bob@example.com', updatedAtMs: 100 }
+            }
+          }),
+          'utf8'
+        );
+      };
+
+      const emailsOf = (list) => Array.from(list, (a) => a.email);
+
+      // 1) Non-loopback host / invalid port never contact sidecar
+      for (const bad of [
+        { host: '0.0.0.0', port, token: expectedToken, pid: process.pid },
+        { host: '192.168.1.25', port, token: expectedToken, pid: process.pid },
+        { host: 'evil.example.com', port, token: expectedToken, pid: process.pid },
+        { host: 'localhost', port, token: expectedToken, pid: process.pid },
+        { host: '127.0.0.1', port: 0, token: expectedToken, pid: process.pid },
+        { host: '127.0.0.1', port: 70000, token: expectedToken, pid: process.pid }
+      ]) {
+        seedQuotas();
+        fs.writeFileSync(h.runtimePtrPath, JSON.stringify(bad), 'utf8');
+        const res = await h.handlers.get('neko-hud:forget-account')(h.trustedEvent, 'alice@example.com');
+        assert.equal(res.ok, true);
+        assert.deepEqual(emailsOf(res.accountQuotas), ['bob@example.com']);
+      }
+      assert.equal(seen.length, 0, 'Non-loopback / invalid port must never call sidecar');
+
+      // 2) Missing or wrong X-Sidecar-Token gets 401 and falls back safely to local list
+      for (const tok of [undefined, 'wrong-token']) {
+        seedQuotas();
+        const ptr = { host: '127.0.0.1', port, pid: process.pid };
+        if (tok !== undefined) ptr.token = tok;
+        fs.writeFileSync(h.runtimePtrPath, JSON.stringify(ptr), 'utf8');
+        const res = await h.handlers.get('neko-hud:forget-account')(h.trustedEvent, 'alice@example.com');
+        assert.equal(res.ok, true);
+        assert.deepEqual(emailsOf(res.accountQuotas), ['bob@example.com']);
+      }
+      assert.equal(seen.length, 2);
+      for (const req of seen) {
+        assert.equal(req.url.includes('token='), false, `URL leaked token: ${req.url}`);
+      }
+      assert.equal(seen[0].tokenHeader, undefined);
+      assert.equal(seen[1].tokenHeader, 'wrong-token');
+
+      // 3) Invalid JSON, malformed accountQuotas shape, and >4MB response fall back safely to local list
+      fs.writeFileSync(h.runtimePtrPath, JSON.stringify({ host: '127.0.0.1', port, token: expectedToken, pid: process.pid }), 'utf8');
+      for (const m of ['invalid-json', 'bad-shape', 'too-big']) {
+        mode = m;
+        seedQuotas();
+        const res = await h.handlers.get('neko-hud:forget-account')(h.trustedEvent, 'alice@example.com');
+        assert.equal(res.ok, true, `mode=${m} should not crash`);
+        assert.deepEqual(emailsOf(res.accountQuotas), ['bob@example.com']);
+      }
+
+      // 4) Valid token accepts sidecar response and sends X-Sidecar-Token header only
+      mode = 'auth-check';
+      seedQuotas();
+      const okRes = await h.handlers.get('neko-hud:forget-account')(h.trustedEvent, 'alice@example.com');
+      assert.equal(okRes.ok, true);
+      assert.deepEqual(emailsOf(okRes.accountQuotas), ['from-sidecar@example.com']);
+      assert.equal(seen[seen.length - 1].tokenHeader, expectedToken);
+      assert.equal(seen[seen.length - 1].url.includes('token='), false);
+
+      // 5) Prototype keys and corrupted local JSON are handled safely
+      seedQuotas();
+      for (const k of ['', '__proto__', 'constructor', 'toString']) {
+        const res = await h.handlers.get('neko-hud:forget-account')(h.trustedEvent, k);
+        assert.equal(res.ok, true);
+        assert.equal(({}).polluted, undefined);
+      }
+      fs.writeFileSync(quotasPath, '{broken-json', 'utf8');
+      const corruptRes = await h.handlers.get('neko-hud:forget-account')(h.trustedEvent, 'alice@example.com');
+      assert.equal(corruptRes.ok, true);
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('v1.6.0 get-daily-tokens: enforces loopback host, X-Sidecar-Token header, 4MB/JSON guards, days clamping, and traversal-safe fallback', async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'neko-sec-daily-'));
+    const expectedToken = 'tok-daily-secret';
+    let mode = 'auth-check';
+    const seen = [];
+    const server = http.createServer((req, res) => {
+      seen.push({ url: req.url, tokenHeader: req.headers['x-sidecar-token'] });
+      if (mode === 'auth-check') {
+        if (req.headers['x-sidecar-token'] !== expectedToken) {
+          res.writeHead(401, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ ok: false, error: 'Unauthorized' }));
+          return;
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true, fromSidecar: true, daysCount: 7, days: [] }));
+        return;
+      }
+      if (mode === 'invalid-json') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end('{broken-daily-json');
+        return;
+      }
+      if (mode === 'ok-false') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: false, error: 'bad response' }));
+        return;
+      }
+      if (mode === 'too-big') {
+        res.writeHead(200, { 'Content-Type': 'application/json', 'Transfer-Encoding': 'chunked' });
+        const bigChunk = Buffer.alloc(256 * 1024, 'z');
+        let sent = 0;
+        const pump = () => {
+          if (res.destroyed || sent >= 24) {
+            try { res.end(); } catch {}
+            return;
+          }
+          sent += 1;
+          res.write(bigChunk, () => setTimeout(pump, 2));
+        };
+        pump();
+      }
+    });
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const port = server.address().port;
+    try {
+      const fakeHome = path.join(tmpRoot, 'home');
+      const h = makeBridgeHarness(fakeHome);
+      fs.mkdirSync(h.pluginDir, { recursive: true });
+
+      // Seed brain dir with a non-UUID dir (must be skipped) and a valid UUID transcript crossing 64 KiB
+      const brainDir = path.join(fakeHome, '.gemini', 'antigravity', 'brain');
+      const nonUuidLogs = path.join(brainDir, 'not-a-uuid', '.system_generated', 'logs');
+      const validConvId = '22222222-2222-4222-8222-222222222222';
+      const validLogs = path.join(brainDir, validConvId, '.system_generated', 'logs');
+      fs.mkdirSync(nonUuidLogs, { recursive: true });
+      fs.mkdirSync(validLogs, { recursive: true });
+      fs.writeFileSync(
+        path.join(nonUuidLogs, 'transcript.jsonl'),
+        JSON.stringify({ step_index: 0, type: 'PLANNER_RESPONSE', input_tokens: 999999, output_tokens: 1 }) + '\n',
+        'utf8'
+      );
+      const todayIso = new Date().toISOString();
+      const padLine = JSON.stringify({ step_index: 0, type: 'USER_INPUT', created_at: todayIso, content: '中'.repeat(22000) });
+      const badLine = '{not-json-line';
+      const plannerLine = JSON.stringify({ step_index: 1, type: 'PLANNER_RESPONSE', created_at: todayIso, input_tokens: 120, cache_read_tokens: 30, output_tokens: 50, model: 'test-model' });
+      fs.writeFileSync(path.join(validLogs, 'transcript.jsonl'), `${padLine}\n${badLine}\n${plannerLine}\n`, 'utf8');
+
+      // 1) Non-loopback host / invalid port never contact sidecar and fall back cleanly
+      for (const bad of [
+        { host: '0.0.0.0', port, token: expectedToken, pid: process.pid },
+        { host: '192.168.1.99', port, token: expectedToken, pid: process.pid },
+        { host: 'evil.example.com', port, token: expectedToken, pid: process.pid },
+        { host: 'localhost', port, token: expectedToken, pid: process.pid },
+        { host: '127.0.0.1', port: 0, token: expectedToken, pid: process.pid }
+      ]) {
+        fs.writeFileSync(h.runtimePtrPath, JSON.stringify(bad), 'utf8');
+        const res = await h.handlers.get('neko-hud:get-daily-tokens')(h.trustedEvent, 7, false);
+        assert.equal(res.ok, true);
+        assert.equal(res.fallback, true);
+        assert.equal(res.daysCount, 7);
+        assert.equal(res.allTimeSummary.inputTokens, 120);
+        assert.equal(res.allTimeSummary.cacheReadTokens, 30);
+        assert.equal(res.allTimeSummary.outputTokens, 50);
+      }
+      assert.equal(seen.length, 0);
+
+      // 2) Missing/wrong X-Sidecar-Token gets 401 and falls back cleanly without ?token=
+      for (const tok of [undefined, 'wrong-token']) {
+        const ptr = { host: '127.0.0.1', port, pid: process.pid };
+        if (tok !== undefined) ptr.token = tok;
+        fs.writeFileSync(h.runtimePtrPath, JSON.stringify(ptr), 'utf8');
+        const res = await h.handlers.get('neko-hud:get-daily-tokens')(h.trustedEvent, 5, true);
+        assert.equal(res.ok, true);
+        assert.equal(res.fallback, true);
+        assert.equal(res.daysCount, 5);
+      }
+      assert.equal(seen.length, 2);
+      for (const req of seen) {
+        assert.equal(req.url.includes('token='), false, `URL leaked token: ${req.url}`);
+      }
+
+      // 3) Invalid JSON, ok:false, and >4MB chunked response fall back safely and clamp days
+      fs.writeFileSync(h.runtimePtrPath, JSON.stringify({ host: '127.0.0.1', port, token: expectedToken, pid: process.pid }), 'utf8');
+      mode = 'invalid-json';
+      const r1 = await h.handlers.get('neko-hud:get-daily-tokens')(h.trustedEvent, 9999, true);
+      assert.equal(r1.ok, true);
+      assert.equal(r1.fallback, true);
+      assert.equal(r1.daysCount, 366);
+
+      mode = 'ok-false';
+      const r2 = await h.handlers.get('neko-hud:get-daily-tokens')(h.trustedEvent, -5, true);
+      assert.equal(r2.ok, true);
+      assert.equal(r2.fallback, true);
+      assert.equal(r2.daysCount, 1);
+
+      mode = 'too-big';
+      const r3 = await h.handlers.get('neko-hud:get-daily-tokens')(h.trustedEvent, 'abc', true);
+      assert.equal(r3.ok, true);
+      assert.equal(r3.fallback, true);
+      assert.equal(r3.daysCount, 14);
+
+      // 4) Valid token returns sidecar payload and sends X-Sidecar-Token header only
+      mode = 'auth-check';
+      const rOk = await h.handlers.get('neko-hud:get-daily-tokens')(h.trustedEvent, 7, false);
+      assert.equal(rOk.ok, true);
+      assert.equal(rOk.fromSidecar, true);
+      assert.equal(seen[seen.length - 1].tokenHeader, expectedToken);
+      assert.equal(seen[seen.length - 1].url.includes('token='), false);
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
       fs.rmSync(tmpRoot, { recursive: true, force: true });
     }
   });
