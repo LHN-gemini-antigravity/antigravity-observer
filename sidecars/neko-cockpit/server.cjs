@@ -2463,6 +2463,7 @@ function updateTranscriptEntry(convId, transcriptPath, existingEntry, preStat) {
   let text = completeBuf.toString('utf-8');
   let lines = text.split('\n');
 
+  let rewoundStreamed = false;
   // If incremental tail contains a non-monotonic step_index (retry/rewind replay), re-parse from 0 with dedup map
   if (canIncremental && typeof entry.lastParsedStepIndex === 'number' && entry.lastParsedStepIndex >= 0) {
     let sawRewind = false;
@@ -2478,31 +2479,58 @@ function updateTranscriptEntry(convId, transcriptPath, existingEntry, preStat) {
     }
     if (sawRewind) {
       try {
-        const fullBuf = fs.readFileSync(transcriptPath);
-        const fullLastNl = fullBuf.lastIndexOf(0x0a);
-        const fullComplete = fullLastNl >= 0 ? fullBuf.subarray(0, fullLastNl + 1) : fullBuf;
         const freshEntry = createEmptyEntry(convId);
         copyPreservedEntryMeta(freshEntry, entry);
         entry = freshEntry;
         startOffset = 0;
         canIncremental = false;
-        text = fullComplete.toString('utf-8');
-        lines = text.split('\n');
+        const rewindStepTokMap = new Map();
+        const fdRewind = fs.openSync(transcriptPath, 'r');
+        const chunkBuf = Buffer.allocUnsafe(65536);
+        let carry = Buffer.alloc(0);
+        let nRead;
+        let sawAnyNewline = false;
+        let isFirstRewindLine = true;
+        try {
+          while ((nRead = fs.readSync(fdRewind, chunkBuf, 0, chunkBuf.length, null)) > 0) {
+            const chunk = chunkBuf.subarray(0, nRead);
+            const data = carry.length ? Buffer.concat([carry, chunk]) : chunk;
+            let pos = 0;
+            let nlIdx;
+            while ((nlIdx = data.indexOf(0x0a, pos)) !== -1) {
+              sawAnyNewline = true;
+              const line = data.subarray(pos, nlIdx).toString('utf-8').trim();
+              if (line) processTranscriptLine(entry, line, isFirstRewindLine, stat.mtimeMs, rewindStepTokMap);
+              isFirstRewindLine = false;
+              pos = nlIdx + 1;
+            }
+            carry = Buffer.from(data.subarray(pos));
+          }
+          if (!sawAnyNewline && carry.length) {
+            const line = carry.toString('utf-8').trim();
+            if (line) processTranscriptLine(entry, line, isFirstRewindLine, stat.mtimeMs, rewindStepTokMap);
+          }
+        } finally {
+          fs.closeSync(fdRewind);
+        }
+        rewoundStreamed = true;
       } catch {}
     }
   }
 
   const prevHandoffMs = entry.latestHandoffMs || 0;
-  let isFirstLine = startOffset === 0;
   let corpusDirty = !canIncremental;
-  const stepTokMap = startOffset === 0 ? new Map() : null;
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i].trim();
-    if (!line) continue;
-    if (processTranscriptLine(entry, line, isFirstLine, stat.mtimeMs, stepTokMap)) {
-      corpusDirty = true;
+  if (!rewoundStreamed) {
+    let isFirstLine = startOffset === 0;
+    const stepTokMap = startOffset === 0 ? new Map() : null;
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i].trim();
+      if (!line) continue;
+      if (processTranscriptLine(entry, line, isFirstLine, stat.mtimeMs, stepTokMap)) {
+        corpusDirty = true;
+      }
+      isFirstLine = false;
     }
-    isFirstLine = false;
   }
 
   if (entry.needsFullCheckpointRead) {

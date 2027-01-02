@@ -12,6 +12,7 @@
     const http = require('http');
     const https = require('https');
     const { spawn } = require('child_process');
+    const { URL, URLSearchParams } = require('url');
 
     const PLUGIN_DIR = path.join(os.homedir(), '.gemini', 'config', 'plugins', 'gemini-neko-cockpit');
     const PREFS_PATH = path.join(PLUGIN_DIR, 'hud_prefs.json');
@@ -267,6 +268,119 @@
       '.gif': 'image/gif'
     };
 
+    const IMAGE_EXTS = new Set(Object.keys(IMAGE_MIME_MAP));
+    const AUDIO_EXTS = new Set(Object.keys(AUDIO_MIME_MAP));
+    const LOOPBACK_HOSTS = new Set(['127.0.0.1', '::1']);
+    const MAX_HTTP_RESPONSE_BYTES = 4 * 1024 * 1024;
+
+    function normalizeAllowedExts(allowedExts) {
+      if (!allowedExts) return null;
+      if (allowedExts instanceof Set) {
+        return new Set(Array.from(allowedExts, (e) => String(e).toLowerCase()));
+      }
+      if (Array.isArray(allowedExts)) {
+        return new Set(allowedExts.map((e) => String(e).toLowerCase()));
+      }
+      return new Set(Object.keys(allowedExts).map((e) => String(e).toLowerCase()));
+    }
+
+    function resolveSafeCustomAssetPath(rawPath, allowedExts, baseDir = CUSTOM_ASSETS_DIR) {
+      try {
+        if (typeof rawPath !== 'string') return null;
+        const trimmed = rawPath.trim();
+        if (!trimmed || trimmed.includes('\0')) return null;
+        if (trimmed.split(/[\\/]+/).includes('..')) return null;
+        if (!path.isAbsolute(trimmed)) return null;
+        if (!baseDir || !fs.existsSync(baseDir)) return null;
+
+        const ext = path.extname(trimmed).toLowerCase();
+        const extSet = normalizeAllowedExts(allowedExts);
+        if (extSet && (!ext || !extSet.has(ext))) return null;
+
+        const assetsReal = fs.realpathSync(baseDir);
+        const lst = fs.lstatSync(trimmed);
+        if (lst.isSymbolicLink() || !lst.isFile()) return null;
+
+        const targetReal = fs.realpathSync(trimmed);
+        const targetExt = path.extname(targetReal).toLowerCase();
+        if (extSet && (!targetExt || !extSet.has(targetExt))) return null;
+
+        const st = fs.statSync(targetReal);
+        if (!st.isFile()) return null;
+
+        const rel = path.relative(assetsReal, targetReal);
+        if (
+          !rel ||
+          rel === '.' ||
+          rel === '..' ||
+          rel.startsWith('..\\') ||
+          rel.startsWith('../') ||
+          path.isAbsolute(rel)
+        ) {
+          return null;
+        }
+        return targetReal;
+      } catch {
+        return null;
+      }
+    }
+
+    function resolveSafeCustomSoundPath(rawPath) {
+      return (
+        resolveSafeCustomAssetPath(rawPath, AUDIO_EXTS, CUSTOM_SOUNDS_DIR) ||
+        resolveSafeCustomAssetPath(rawPath, AUDIO_EXTS, CUSTOM_ASSETS_DIR)
+      );
+    }
+
+    function isTrustedSenderFrame(event) {
+      try {
+        if (!event || !event.senderFrame || !event.sender) return false;
+        const frame = event.senderFrame;
+        const rawUrl = typeof frame.url === 'string' ? frame.url.trim() : '';
+        if (!rawUrl) return false;
+
+        let parsed;
+        try {
+          parsed = new URL(rawUrl);
+        } catch {
+          return false;
+        }
+
+        const proto = parsed.protocol.toLowerCase();
+        const isLocalProtocol = proto === 'file:' || proto === 'vscode-file:' || proto === 'app:';
+        const isLoopbackHttp =
+          (proto === 'http:' || proto === 'https:') &&
+          (parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost' || parsed.hostname === '[::1]');
+        if (!isLocalProtocol && !isLoopbackHttp) return false;
+
+        if (frame.parent != null) return false;
+        if (frame.top && frame.top !== frame) return false;
+        if (event.sender.mainFrame && frame !== event.sender.mainFrame) return false;
+
+        const BrowserWindow = electron && electron.BrowserWindow;
+        if (BrowserWindow && typeof BrowserWindow.fromWebContents === 'function') {
+          const win = BrowserWindow.fromWebContents(event.sender);
+          if (!win) return false;
+          if (typeof win.isDestroyed === 'function' && win.isDestroyed()) return false;
+          if (win.webContents && win.webContents.mainFrame && frame !== win.webContents.mainFrame) {
+            return false;
+          }
+        }
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    function handleTrusted(channel, handler) {
+      ipcMain.handle(channel, async (event, ...args) => {
+        if (!isTrustedSenderFrame(event)) {
+          return { ok: false, error: 'Untrusted sender frame' };
+        }
+        return handler(event, ...args);
+      });
+    }
+
     function readJsonSafe(filePath) {
       try {
         if (!fs.existsSync(filePath)) return null;
@@ -308,7 +422,8 @@
       const out = { idle: '', eat: '', grin: '', xd: '', wait: '' };
       if (!raw || typeof raw !== 'object') return out;
       for (const k of FRAME_KEYS) {
-        out[k] = typeof raw[k] === 'string' ? raw[k].trim() : '';
+        const rawVal = typeof raw[k] === 'string' ? raw[k].trim() : '';
+        out[k] = rawVal ? (resolveSafeCustomAssetPath(rawVal, IMAGE_EXTS) || '') : '';
       }
       return out;
     }
@@ -317,11 +432,12 @@
       const out = { press: '', release: '', complete: '', review: '' };
       if (raw && typeof raw === 'object') {
         for (const k of CUSTOM_SOUND_SLOTS) {
-          out[k] = typeof raw[k] === 'string' ? raw[k].trim() : '';
+          const rawVal = typeof raw[k] === 'string' ? raw[k].trim() : '';
+          out[k] = rawVal ? (resolveSafeCustomSoundPath(rawVal) || '') : '';
         }
       }
       if (!out.release && typeof legacyPath === 'string' && legacyPath.trim()) {
-        out.release = legacyPath.trim();
+        out.release = resolveSafeCustomSoundPath(legacyPath.trim()) || '';
       }
       return out;
     }
@@ -376,7 +492,8 @@
       merged.soundSet = ['boing', 'nya', 'duck', 'custom'].includes(merged.soundSet) ? merged.soundSet : 'boing';
       const vol = Number(merged.volume);
       merged.volume = Number.isFinite(vol) ? Math.max(0, Math.min(1, Math.round(vol * 100) / 100)) : DEFAULT_PREFS.volume;
-      merged.customAudioPath = typeof merged.customAudioPath === 'string' ? merged.customAudioPath.trim() : '';
+      const rawAudioPath = typeof merged.customAudioPath === 'string' ? merged.customAudioPath.trim() : '';
+      merged.customAudioPath = rawAudioPath ? (resolveSafeCustomSoundPath(rawAudioPath) || '') : '';
       merged.customSounds = normalizeCustomSounds(merged.customSounds, merged.customAudioPath);
       merged.customSoundNames = normalizeCustomSoundNames(merged.customSoundNames, merged.customSounds);
       merged.customAudioPath = merged.customSounds.release || '';
@@ -455,9 +572,9 @@
       const current = loadPrefs();
       const nextRaw = { ...current, ...(patch && typeof patch === 'object' ? patch : {}), prefsVersion: 2 };
       const next = normalizePrefs(nextRaw);
+      const tmp = `${PREFS_PATH}.tmp.${process.pid}.${Date.now()}`;
       try {
         fs.mkdirSync(PLUGIN_DIR, { recursive: true });
-        const tmp = `${PREFS_PATH}.tmp.${process.pid}.${Date.now()}`;
         fs.writeFileSync(tmp, JSON.stringify(next, null, 2), 'utf8');
         try {
           fs.renameSync(tmp, PREFS_PATH);
@@ -465,11 +582,14 @@
           fs.copyFileSync(tmp, PREFS_PATH);
           fs.rmSync(tmp, { force: true });
         }
-      } catch {}
-      if (patch && typeof patch === 'object' && Object.prototype.hasOwnProperty.call(patch, 'pinObserverToolbar')) {
-        syncSidecarToolbarPin(next.pinObserverToolbar);
+        if (patch && typeof patch === 'object' && Object.prototype.hasOwnProperty.call(patch, 'pinObserverToolbar')) {
+          syncSidecarToolbarPin(next.pinObserverToolbar);
+        }
+        return { ok: true, prefs: next };
+      } catch (err) {
+        try { fs.rmSync(tmp, { force: true }); } catch {}
+        return { ok: false, error: err && err.message ? err.message : 'Failed to save prefs' };
       }
-      return next;
     }
 
     function readBase64Asset(absPath, maxBytes = 8 * 1024 * 1024) {
@@ -607,7 +727,10 @@
         const defUrl = builtinSkins[activeSkin][name] || builtinSkins.purple[name] || '';
         if (defUrl) defaultFrames[name] = defUrl;
 
-        const customUrl = customFrames[name] ? readImageDataUrl(customFrames[name], 6 * 1024 * 1024) : '';
+        const safeCustomFrame = customFrames[name]
+          ? resolveSafeCustomAssetPath(customFrames[name], IMAGE_EXTS)
+          : null;
+        const customUrl = safeCustomFrame ? readImageDataUrl(safeCustomFrame, 6 * 1024 * 1024) : '';
         if (customUrl) {
           frames[name] = customUrl;
         } else if (defUrl) {
@@ -626,17 +749,18 @@
 
       const customSounds = { press: null, release: null, complete: null, review: null };
       for (const slot of CUSTOM_SOUND_SLOTS) {
-        const fp = prefs && prefs.customSounds && prefs.customSounds[slot]
+        const rawFp = prefs && prefs.customSounds && prefs.customSounds[slot]
           ? prefs.customSounds[slot]
           : (slot === 'release' && prefs ? prefs.customAudioPath : '');
-        if (!fp) continue;
-        const ext = path.extname(fp).toLowerCase();
+        const safeFp = rawFp ? resolveSafeCustomSoundPath(rawFp) : null;
+        if (!safeFp) continue;
+        const ext = path.extname(safeFp).toLowerCase();
         const mime = AUDIO_MIME_MAP[ext] || '';
-        const b64 = mime ? readBase64Asset(fp, 8 * 1024 * 1024) : '';
+        const b64 = mime ? readBase64Asset(safeFp, 8 * 1024 * 1024) : '';
         if (b64) {
           customSounds[slot] = {
-            path: fp,
-            name: (prefs && prefs.customSoundNames && prefs.customSoundNames[slot]) || path.basename(fp),
+            path: safeFp,
+            name: (prefs && prefs.customSoundNames && prefs.customSoundNames[slot]) || path.basename(safeFp),
             mime,
             b64
           };
@@ -658,6 +782,17 @@
       }
     }
 
+    function validateLoopbackSidecarInfo(info) {
+      if (!info || typeof info !== 'object') return null;
+      const rawHost = (info.host === undefined || info.host === null) ? '127.0.0.1' : String(info.host).trim();
+      const host = rawHost.startsWith('[') && rawHost.endsWith(']') ? rawHost.slice(1, -1) : rawHost;
+      if (!LOOPBACK_HOSTS.has(host)) return null;
+      const port = info.port;
+      if (typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > 65535) return null;
+      if (info.pid !== undefined && info.pid !== null && !isPidAlive(info.pid)) return null;
+      return { ...info, host, port };
+    }
+
     function findSidecarServerInfo() {
       const envPaths = getActiveRuntimePaths();
       if (envPaths.isWsl) {
@@ -671,10 +806,10 @@
           try {
             if (!fs.existsSync(p)) continue;
             const st = fs.statSync(p);
-            const info = readJsonSafe(p);
-            if (info && info.port) {
+            const validated = validateLoopbackSidecarInfo(readJsonSafe(p));
+            if (validated) {
               ranked.push({
-                info: { ...info, host: info.host || '127.0.0.1', isWsl: true, wslDistro: envPaths.distro },
+                info: { ...validated, isWsl: true, wslDistro: envPaths.distro },
                 mtimeMs: st.mtimeMs || 0
               });
             }
@@ -684,9 +819,9 @@
           ranked.sort((a, b) => b.mtimeMs - a.mtimeMs);
           return ranked[0].info;
         }
-        const winBridge = readJsonSafe(RUNTIME_PTR_PATH);
-        if (winBridge && winBridge.port && winBridge.wslDistro === envPaths.distro) {
-          return { ...winBridge, host: winBridge.host || '127.0.0.1', isWsl: true };
+        const winBridge = validateLoopbackSidecarInfo(readJsonSafe(RUNTIME_PTR_PATH));
+        if (winBridge && winBridge.wslDistro === envPaths.distro) {
+          return { ...winBridge, isWsl: true };
         }
         return null;
       }
@@ -698,16 +833,21 @@
       ];
       for (const p of candidates) {
         const info = readJsonSafe(p);
-        if (!info || !info.port || info.wslDistro) continue;
-        if (!info.pid || isPidAlive(info.pid)) {
-          return info;
-        }
+        if (!info || info.wslDistro) continue;
+        const validated = validateLoopbackSidecarInfo(info);
+        if (validated) return validated;
       }
       return null;
     }
 
-    function httpJsonRequest({ host = '127.0.0.1', port, path: reqPath, method = 'GET', headers = {}, body = null, useHttps = false, timeoutMs = 1500 }) {
+    function httpJsonRequest({ host = '127.0.0.1', port, path: reqPath, method = 'GET', headers = {}, body = null, useHttps = false, timeoutMs = 1500, maxBytes = MAX_HTTP_RESPONSE_BYTES }) {
       return new Promise((resolve) => {
+        let settled = false;
+        const finish = (result) => {
+          if (settled) return;
+          settled = true;
+          resolve(result);
+        };
         const mod = useHttps ? https : http;
         const opts = {
           hostname: host,
@@ -719,26 +859,48 @@
           ...(useHttps ? { rejectUnauthorized: false } : {})
         };
         const req = mod.request(opts, (res) => {
+          const contentLen = Number(res.headers && res.headers['content-length']);
+          if (Number.isFinite(contentLen) && contentLen > maxBytes) {
+            req.destroy();
+            finish({ ok: false, status: res.statusCode || 0, error: 'Response too large' });
+            return;
+          }
           const chunks = [];
-          res.on('data', (c) => chunks.push(c));
+          let totalBytes = 0;
+          let abortedForSize = false;
+          res.on('data', (c) => {
+            if (abortedForSize) return;
+            const buf = Buffer.isBuffer(c) ? c : Buffer.from(c);
+            totalBytes += buf.length;
+            if (totalBytes > maxBytes) {
+              abortedForSize = true;
+              chunks.length = 0;
+              req.destroy();
+              finish({ ok: false, status: res.statusCode || 0, error: 'Response too large' });
+              return;
+            }
+            chunks.push(buf);
+          });
           res.on('end', () => {
+            if (abortedForSize || settled) return;
             const raw = Buffer.concat(chunks).toString('utf8').trim();
             if (res.statusCode < 200 || res.statusCode >= 300) {
-              resolve({ ok: false, status: res.statusCode, error: raw || `HTTP ${res.statusCode}` });
+              finish({ ok: false, status: res.statusCode, error: raw || `HTTP ${res.statusCode}` });
               return;
             }
             try {
-              resolve({ ok: true, status: res.statusCode, data: raw ? JSON.parse(raw) : {} });
+              finish({ ok: true, status: res.statusCode, data: raw ? JSON.parse(raw) : {} });
             } catch {
-              resolve({ ok: false, status: res.statusCode, error: 'Invalid JSON' });
+              finish({ ok: false, status: res.statusCode, error: 'Invalid JSON' });
             }
           });
+          res.on('error', (err) => finish({ ok: false, status: 0, error: err.message }));
         });
         req.on('timeout', () => {
           req.destroy();
-          resolve({ ok: false, status: 0, error: 'Timeout' });
+          finish({ ok: false, status: 0, error: 'Timeout' });
         });
-        req.on('error', (err) => resolve({ ok: false, status: 0, error: err.message }));
+        req.on('error', (err) => finish({ ok: false, status: 0, error: err.message }));
         if (body !== null) {
           req.write(typeof body === 'string' ? body : JSON.stringify(body));
         }
@@ -878,8 +1040,27 @@
       const dailyUsage = {};
       let isSubagent = false;
       try {
-        const raw = fs.readFileSync(tp, 'utf8');
-        const lines = raw.split('\n');
+        // 64 KiB 分块流式读取，避免大型 transcript.jsonl 一次性读入内存
+        const lines = (function* () {
+          const fd = fs.openSync(tp, 'r');
+          const buf = Buffer.allocUnsafe(65536);
+          let carry = Buffer.alloc(0), n;
+          try {
+            while ((n = fs.readSync(fd, buf, 0, buf.length, null)) > 0) {
+              const chunk = buf.subarray(0, n);
+              const data = carry.length ? Buffer.concat([carry, chunk]) : chunk;
+              let start = 0, idx;
+              while ((idx = data.indexOf(0x0a, start)) !== -1) {
+                yield data.subarray(start, idx).toString('utf8');
+                start = idx + 1;
+              }
+              carry = Buffer.from(data.subarray(start));
+            }
+            if (carry.length) yield carry.toString('utf8');
+          } finally {
+            fs.closeSync(fd);
+          }
+        })();
         let lastParsedStepIndex = -1;
         let lastPlannerStepTok = null;
         let lastPlannerStepDateKey = '';
@@ -2094,7 +2275,7 @@
       };
     }
 
-    ipcMain.handle('neko-hud:get-boot', async () => {
+    handleTrusted('neko-hud:get-boot', async () => {
       const prefs = loadPrefs();
       const assets = loadBootAssets(prefs);
       return {
@@ -2110,11 +2291,46 @@
       };
     });
 
-    ipcMain.handle('neko-hud:save-prefs', async (_event, patch) => {
-      return savePrefs(patch);
+    handleTrusted('neko-hud:save-prefs', async (_event, patch) => {
+      if (patch && typeof patch === 'object') {
+        if (patch.customAudioPath !== undefined && patch.customAudioPath !== '') {
+          if (typeof patch.customAudioPath !== 'string' || !resolveSafeCustomSoundPath(patch.customAudioPath)) {
+            return { ok: false, error: 'Invalid customAudioPath' };
+          }
+        }
+        if (patch.customSounds !== undefined) {
+          if (!patch.customSounds || typeof patch.customSounds !== 'object') {
+            return { ok: false, error: 'Invalid customSounds' };
+          }
+          for (const k of CUSTOM_SOUND_SLOTS) {
+            const val = patch.customSounds[k];
+            if (val !== undefined && val !== '') {
+              if (typeof val !== 'string' || !resolveSafeCustomSoundPath(val)) {
+                return { ok: false, error: `Invalid customSounds path: ${k}` };
+              }
+            }
+          }
+        }
+        if (patch.customFrames !== undefined) {
+          if (!patch.customFrames || typeof patch.customFrames !== 'object') {
+            return { ok: false, error: 'Invalid customFrames' };
+          }
+          for (const k of FRAME_KEYS) {
+            const val = patch.customFrames[k];
+            if (val !== undefined && val !== '') {
+              if (typeof val !== 'string' || !resolveSafeCustomAssetPath(val, IMAGE_EXTS)) {
+                return { ok: false, error: `Invalid customFrames path: ${k}` };
+              }
+            }
+          }
+        }
+      }
+      const res = savePrefs(patch);
+      if (!res.ok) return { ok: false, error: res.error };
+      return res.prefs;
     });
 
-    ipcMain.handle('neko-hud:record-turn-quota', async (_event, entry) => {
+    handleTrusted('neko-hud:record-turn-quota', async (_event, entry) => {
       try {
         if (!entry || typeof entry !== 'object') return { ok: false };
         const convId = String(entry.convId || '').trim().toLowerCase();
@@ -2257,7 +2473,7 @@
       return { x, y, width, height };
     }
 
-    ipcMain.handle('neko-hud:get-side-pane-bounds', async (event) => {
+    handleTrusted('neko-hud:get-side-pane-bounds', async (event) => {
       const empty = { active: false, left: 0, rightInset: 0, top: 0, bottom: 0, rects: [] };
       const win = resolveSenderHubWindow(event);
       if (!win) return empty;
@@ -2394,7 +2610,7 @@
     const nekoOverlayWindows = new WeakMap();
     const nekoOverlayCleanupSenders = new WeakSet();
 
-    ipcMain.handle('neko-hud:set-overlay-active', async (event, active) => {
+    handleTrusted('neko-hud:set-overlay-active', async (event, active) => {
       const win = resolveSenderHubWindow(event);
       if (!win) return { ok: false, changed: false, active: false };
       const mods = getAntigravityWcvModules();
@@ -2429,7 +2645,8 @@
       return { ok: true, changed: true, active: next };
     });
 
-    ipcMain.handle('neko-hud:pick-audio', async (event, slot) => {
+    handleTrusted('neko-hud:pick-audio', async (event, slot) => {
+      let tmpDest = '';
       try {
         const key = CUSTOM_SOUND_SLOTS.includes(slot) ? slot : 'release';
         const labelMap = {
@@ -2457,19 +2674,29 @@
           return { ok: false, error: '音频文件为空或超过 8MB 限制' };
         }
         fs.mkdirSync(CUSTOM_SOUNDS_DIR, { recursive: true });
+        const destPath = path.join(CUSTOM_SOUNDS_DIR, `${key}${ext}`);
+        tmpDest = path.join(CUSTOM_SOUNDS_DIR, `.${key}.${process.pid}.${Date.now()}.tmp${ext}`);
+        fs.copyFileSync(srcPath, tmpDest);
+        const b64 = readBase64Asset(tmpDest, 8 * 1024 * 1024);
+        if (!b64) {
+          try { fs.rmSync(tmpDest, { force: true }); } catch {}
+          tmpDest = '';
+          return { ok: false, error: '读取自定义音频失败' };
+        }
+        fs.renameSync(tmpDest, destPath);
+        tmpDest = '';
         for (const existingExt of Object.keys(AUDIO_MIME_MAP)) {
-          const oldFile = path.join(CUSTOM_SOUNDS_DIR, `${key}${existingExt}`);
-          if (fs.existsSync(oldFile)) {
-            try { fs.rmSync(oldFile, { force: true }); } catch {}
+          if (existingExt === ext) continue;
+          const oldSafe = resolveSafeCustomAssetPath(path.join(CUSTOM_SOUNDS_DIR, `${key}${existingExt}`), AUDIO_EXTS, CUSTOM_SOUNDS_DIR);
+          if (oldSafe) {
+            try { fs.rmSync(oldSafe, { force: true }); } catch {}
           }
         }
-        const destPath = path.join(CUSTOM_SOUNDS_DIR, `${key}${ext}`);
-        fs.copyFileSync(srcPath, destPath);
-        const b64 = readBase64Asset(destPath, 8 * 1024 * 1024);
-        if (!b64) return { ok: false, error: '读取自定义音频失败' };
+        const safeDest = resolveSafeCustomAssetPath(destPath, AUDIO_EXTS, CUSTOM_SOUNDS_DIR);
+        if (!safeDest) return { ok: false, error: '自定义音频路径校验失败' };
 
         const current = loadPrefs();
-        const nextCustomSounds = { ...(current.customSounds || {}), [key]: destPath };
+        const nextCustomSounds = { ...(current.customSounds || {}), [key]: safeDest };
         const nextCustomSoundNames = { ...(current.customSoundNames || {}), [key]: path.basename(srcPath) };
         const patch = {
           customSounds: nextCustomSounds,
@@ -2480,7 +2707,7 @@
           patch.soundSet = 'custom';
         }
         if (key === 'release') {
-          patch.customAudioPath = destPath;
+          patch.customAudioPath = safeDest;
         }
         if (key === 'complete') {
           patch.completionSound = true;
@@ -2489,7 +2716,9 @@
           patch.reviewAlertEnabled = true;
           patch.reviewAlertSound = true;
         }
-        const prefs = savePrefs(patch);
+        const saveRes = savePrefs(patch);
+        if (!saveRes.ok) return { ok: false, error: saveRes.error };
+        const prefs = saveRes.prefs;
         const assets = loadBootAssets(prefs);
         return {
           ok: true,
@@ -2500,19 +2729,30 @@
           customAudio: assets.customAudio
         };
       } catch (err) {
+        if (tmpDest) {
+          try { fs.rmSync(tmpDest, { force: true }); } catch {}
+        }
         return { ok: false, error: err.message || '打开文件选择器失败' };
       }
     });
 
-    ipcMain.handle('neko-hud:reset-audio', async (_event, slot) => {
+    handleTrusted('neko-hud:reset-audio', async (_event, slot) => {
       try {
+        const rawSaved = readJsonSafe(PREFS_PATH);
+        const rawSounds = (rawSaved && rawSaved.customSounds && typeof rawSaved.customSounds === 'object')
+          ? rawSaved.customSounds
+          : {};
         const current = loadPrefs();
         const nextCustomSounds = { ...(current.customSounds || {}) };
         const nextCustomSoundNames = { ...(current.customSoundNames || {}) };
         const targets = (slot && CUSTOM_SOUND_SLOTS.includes(slot)) ? [slot] : CUSTOM_SOUND_SLOTS;
         for (const k of targets) {
-          if (nextCustomSounds[k] && nextCustomSounds[k].startsWith(CUSTOM_SOUNDS_DIR)) {
-            try { fs.rmSync(nextCustomSounds[k], { force: true }); } catch {}
+          const candidate = typeof rawSounds[k] === 'string' && rawSounds[k].trim()
+            ? rawSounds[k].trim()
+            : nextCustomSounds[k];
+          const safePath = candidate ? resolveSafeCustomSoundPath(candidate) : null;
+          if (safePath) {
+            try { fs.rmSync(safePath, { force: true }); } catch {}
           }
           nextCustomSounds[k] = '';
           nextCustomSoundNames[k] = '';
@@ -2524,7 +2764,9 @@
         if (targets.includes('release')) {
           patch.customAudioPath = '';
         }
-        const prefs = savePrefs(patch);
+        const saveRes = savePrefs(patch);
+        if (!saveRes.ok) return { ok: false, error: saveRes.error };
+        const prefs = saveRes.prefs;
         const assets = loadBootAssets(prefs);
         return {
           ok: true,
@@ -2538,7 +2780,8 @@
       }
     });
 
-    ipcMain.handle('neko-hud:pick-frame', async (event, frameKey) => {
+    handleTrusted('neko-hud:pick-frame', async (event, frameKey) => {
+      let tmpDest = '';
       try {
         const key = FRAME_KEYS.includes(frameKey) ? frameKey : 'idle';
         const labelMap = { idle: '主形象', eat: '思考(吃大米)差分', xd: '戳一下(><)差分', grin: '彩蛋(呲牙笑)差分', wait: '确认/审查差分' };
@@ -2561,38 +2804,62 @@
           return { ok: false, error: '图片为空或超过 6MB 限制' };
         }
         fs.mkdirSync(CUSTOM_ASSETS_DIR, { recursive: true });
+        const destPath = path.join(CUSTOM_ASSETS_DIR, `${key}${ext}`);
+        tmpDest = path.join(CUSTOM_ASSETS_DIR, `.${key}.${process.pid}.${Date.now()}.tmp${ext}`);
+        fs.copyFileSync(srcPath, tmpDest);
+        const dataUrl = readImageDataUrl(tmpDest, 6 * 1024 * 1024);
+        if (!dataUrl) {
+          try { fs.rmSync(tmpDest, { force: true }); } catch {}
+          tmpDest = '';
+          return { ok: false, error: '读取自定义图片失败' };
+        }
+        fs.renameSync(tmpDest, destPath);
+        tmpDest = '';
         for (const existingExt of Object.keys(IMAGE_MIME_MAP)) {
-          const oldFile = path.join(CUSTOM_ASSETS_DIR, `${key}${existingExt}`);
-          if (fs.existsSync(oldFile)) {
-            try { fs.rmSync(oldFile, { force: true }); } catch {}
+          if (existingExt === ext) continue;
+          const oldSafe = resolveSafeCustomAssetPath(path.join(CUSTOM_ASSETS_DIR, `${key}${existingExt}`), IMAGE_EXTS);
+          if (oldSafe) {
+            try { fs.rmSync(oldSafe, { force: true }); } catch {}
           }
         }
-        const destPath = path.join(CUSTOM_ASSETS_DIR, `${key}${ext}`);
-        fs.copyFileSync(srcPath, destPath);
-        const dataUrl = readImageDataUrl(destPath, 6 * 1024 * 1024);
-        if (!dataUrl) return { ok: false, error: '读取自定义图片失败' };
+        const safeDest = resolveSafeCustomAssetPath(destPath, IMAGE_EXTS);
+        if (!safeDest) return { ok: false, error: '自定义图片路径校验失败' };
 
         const current = loadPrefs();
-        const nextCustomFrames = { ...(current.customFrames || {}), [key]: destPath };
-        const prefs = savePrefs({ customFrames: nextCustomFrames });
-        return { ok: true, frameKey: key, dataUrl, prefs };
+        const nextCustomFrames = { ...(current.customFrames || {}), [key]: safeDest };
+        const saveRes = savePrefs({ customFrames: nextCustomFrames });
+        if (!saveRes.ok) return { ok: false, error: saveRes.error };
+        return { ok: true, frameKey: key, dataUrl, prefs: saveRes.prefs };
       } catch (err) {
+        if (tmpDest) {
+          try { fs.rmSync(tmpDest, { force: true }); } catch {}
+        }
         return { ok: false, error: err.message || '打开图片选择器失败' };
       }
     });
 
-    ipcMain.handle('neko-hud:reset-frames', async (_event, frameKey) => {
+    handleTrusted('neko-hud:reset-frames', async (_event, frameKey) => {
       try {
+        const rawSaved = readJsonSafe(PREFS_PATH);
+        const rawFrames = (rawSaved && rawSaved.customFrames && typeof rawSaved.customFrames === 'object')
+          ? rawSaved.customFrames
+          : {};
         const current = loadPrefs();
         const nextCustomFrames = { ...(current.customFrames || {}) };
         const targets = (frameKey && FRAME_KEYS.includes(frameKey)) ? [frameKey] : FRAME_KEYS;
         for (const k of targets) {
-          if (nextCustomFrames[k] && nextCustomFrames[k].startsWith(CUSTOM_ASSETS_DIR)) {
-            try { fs.rmSync(nextCustomFrames[k], { force: true }); } catch {}
+          const candidate = typeof rawFrames[k] === 'string' && rawFrames[k].trim()
+            ? rawFrames[k].trim()
+            : nextCustomFrames[k];
+          const safePath = candidate ? resolveSafeCustomAssetPath(candidate, IMAGE_EXTS) : null;
+          if (safePath) {
+            try { fs.rmSync(safePath, { force: true }); } catch {}
           }
           nextCustomFrames[k] = '';
         }
-        const prefs = savePrefs({ customFrames: nextCustomFrames });
+        const saveRes = savePrefs({ customFrames: nextCustomFrames });
+        if (!saveRes.ok) return { ok: false, error: saveRes.error };
+        const prefs = saveRes.prefs;
         const assets = loadBootAssets(prefs);
         return { ok: true, prefs, frames: assets.frames, defaultFrames: assets.defaultFrames, builtinSkins: assets.builtinSkins };
       } catch (err) {
@@ -2600,7 +2867,7 @@
       }
     });
 
-    ipcMain.handle('neko-hud:get-state', async (_event, convId, forceRefresh) => {
+    handleTrusted('neko-hud:get-state', async (_event, convId, forceRefresh) => {
       const normalizedConvId = typeof convId === 'string' ? convId.trim().toLowerCase() : '';
       const info = findSidecarServerInfo();
       if (info && info.port) {
@@ -2608,7 +2875,6 @@
         qs.set('convId', normalizedConvId);
         qs.set('strict', '1');
         if (forceRefresh) qs.set('refresh', '1');
-        if (info.token) qs.set('token', info.token);
         const host = info.host || '127.0.0.1';
         const headers = info.token ? { 'X-Sidecar-Token': info.token } : {};
         const summaryPromise = httpJsonRequest({
@@ -2622,7 +2888,6 @@
         if (forceRefresh === 'turn-end') {
           const qQs = new URLSearchParams();
           qQs.set('refresh', '1');
-          if (info.token) qQs.set('token', info.token);
           quotaPromise = httpJsonRequest({
             host,
             port: info.port,
@@ -2681,47 +2946,35 @@
       return getFallbackSummary(normalizedConvId, Boolean(forceRefresh));
     });
 
-    ipcMain.handle('neko-hud:forget-account', async (_event, email) => {
+    handleTrusted('neko-hud:forget-account', async (_event, email) => {
       const targetEmail = String(email || '').trim().toLowerCase();
       let accountQuotas = forgetAccountQuotaLocal(targetEmail);
       try {
         const info = findSidecarServerInfo();
         if (info && info.port && targetEmail) {
           const payload = JSON.stringify({ email: targetEmail });
-          await new Promise((resolve) => {
-            const req = http.request({
-              hostname: info.host || '127.0.0.1',
-              port: info.port,
-              path: '/api/account-quotas/forget' + (info.token ? `?token=${encodeURIComponent(info.token)}` : ''),
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                'Content-Length': Buffer.byteLength(payload),
-                ...(info.token ? { 'X-Sidecar-Token': info.token } : {})
-              },
-              timeout: 1500
-            }, (res) => {
-              let b = '';
-              res.on('data', (c) => { b += c; });
-              res.on('end', () => {
-                try {
-                  const j = JSON.parse(b);
-                  if (j && Array.isArray(j.accountQuotas)) accountQuotas = j.accountQuotas;
-                } catch {}
-                resolve();
-              });
-            });
-            req.on('error', () => resolve());
-            req.on('timeout', () => { try { req.destroy(); } catch {} resolve(); });
-            req.write(payload);
-            req.end();
+          const res = await httpJsonRequest({
+            host: info.host || '127.0.0.1',
+            port: info.port,
+            path: '/api/account-quotas/forget',
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Content-Length': Buffer.byteLength(payload),
+              ...(info.token ? { 'X-Sidecar-Token': info.token } : {})
+            },
+            body: payload,
+            timeoutMs: 1500
           });
+          if (res.ok && res.data && Array.isArray(res.data.accountQuotas)) {
+            accountQuotas = res.data.accountQuotas;
+          }
         }
       } catch {}
       return { ok: true, accountQuotas };
     });
 
-    ipcMain.handle('neko-hud:get-breakdown', async (_event, convId) => {
+    handleTrusted('neko-hud:get-breakdown', async (_event, convId) => {
       const normalizedConvId = typeof convId === 'string' ? convId.trim().toLowerCase() : '';
       if (!UUID_RE.test(normalizedConvId)) {
         return {
@@ -2749,7 +3002,6 @@
       const info = findSidecarServerInfo();
       if (info && info.port) {
         const qs = new URLSearchParams({ id: normalizedConvId });
-        if (info.token) qs.set('token', info.token);
         const res = await httpJsonRequest({
           host: info.host || '127.0.0.1',
           port: info.port,
@@ -2783,14 +3035,13 @@
       };
     });
 
-    ipcMain.handle('neko-hud:list-conversations', async () => {
+    handleTrusted('neko-hud:list-conversations', async () => {
       const info = findSidecarServerInfo();
       if (info && info.port) {
-        const qs = info.token ? `?token=${encodeURIComponent(info.token)}` : '';
         const res = await httpJsonRequest({
           host: info.host || '127.0.0.1',
           port: info.port,
-          path: `/api/status${qs}`,
+          path: '/api/status',
           headers: info.token ? { 'X-Sidecar-Token': info.token } : {},
           timeoutMs: 1500
         });
@@ -2809,13 +3060,12 @@
       return [];
     });
 
-    ipcMain.handle('neko-hud:get-daily-tokens', async (_event, days = 14, forceRefresh = false) => {
+    handleTrusted('neko-hud:get-daily-tokens', async (_event, days = 14, forceRefresh = false) => {
       const nDays = Math.max(1, Math.min(366, parseInt(String(days || '14'), 10) || 14));
       const info = findSidecarServerInfo();
       if (info && info.port) {
         const qs = new URLSearchParams({ days: String(nDays) });
         if (forceRefresh) qs.set('refresh', '1');
-        if (info.token) qs.set('token', info.token);
         const res = await httpJsonRequest({
           host: info.host || '127.0.0.1',
           port: info.port,
@@ -2831,7 +3081,7 @@
     let lastRestartAttemptAt = 0;
     const RESTART_COOLDOWN_MS = 3000;
 
-    ipcMain.handle('neko:restart-app', async () => {
+    handleTrusted('neko:restart-app', async () => {
       const now = Date.now();
       const elapsed = now - lastRestartAttemptAt;
       if (lastRestartAttemptAt > 0 && elapsed < RESTART_COOLDOWN_MS) {

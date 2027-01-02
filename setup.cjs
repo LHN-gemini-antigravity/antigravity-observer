@@ -64,9 +64,11 @@ function collectWslHostResourcesCandidates() {
 }
 
 function resolveAntigravityResourcesDir(explicitDir) {
-  if (explicitDir && fs.existsSync(path.join(explicitDir, 'app.asar'))) return explicitDir;
+  if (explicitDir) {
+    return fs.existsSync(path.join(explicitDir, 'app.asar')) ? path.resolve(explicitDir) : '';
+  }
   const envDir = process.env.ANTIGRAVITY_RESOURCES_DIR;
-  if (envDir && fs.existsSync(path.join(envDir, 'app.asar'))) return envDir;
+  if (envDir && fs.existsSync(path.join(envDir, 'app.asar'))) return path.resolve(envDir);
   const candidates = [];
   if (process.platform === 'win32') {
     const localApp = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
@@ -92,9 +94,14 @@ function resolveAntigravityResourcesDir(explicitDir) {
 
 function resolveTargetWslDistros(args) {
   if (process.platform !== 'win32' || args.includes('--no-wsl')) return [];
-  const idx = args.indexOf('--wsl');
-  if (idx !== -1 && args[idx + 1] && !args[idx + 1].startsWith('--')) {
-    return [args[idx + 1].trim()].filter(Boolean);
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === '--wsl' && args[i + 1] && !args[i + 1].startsWith('-')) {
+      return [args[i + 1].trim()].filter(Boolean);
+    }
+    if (args[i].startsWith('--wsl=')) {
+      const val = args[i].slice('--wsl='.length).trim();
+      if (val) return [val];
+    }
   }
   const appData = process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming');
   const wslStatePath = path.join(appData, 'Antigravity', 'wsl_state.json');
@@ -233,6 +240,51 @@ function stripHudMarkers(text) {
   return String(text || '').replace(re, '').trimEnd();
 }
 
+function getProcessCommandLine(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return '';
+  if (process.platform === 'win32') {
+    try {
+      const out = execFileSync(
+        'powershell.exe',
+        [
+          '-NoProfile',
+          '-NonInteractive',
+          '-Command',
+          `(Get-CimInstance Win32_Process -Filter "ProcessId=${pid}" -ErrorAction SilentlyContinue).CommandLine`
+        ],
+        { encoding: 'utf8', timeout: 4000, stdio: ['ignore', 'pipe', 'ignore'] }
+      ).trim();
+      if (out) return out;
+    } catch {}
+    try {
+      const out = execFileSync(
+        'wmic.exe',
+        ['process', 'where', `ProcessId=${pid}`, 'get', 'CommandLine', '/VALUE'],
+        { encoding: 'utf8', timeout: 4000, stdio: ['ignore', 'pipe', 'ignore'] }
+      );
+      const m = /CommandLine=(.*)/i.exec(out || '');
+      return m ? m[1].trim() : '';
+    } catch {
+      return '';
+    }
+  }
+  try {
+    const procCmdline = `/proc/${pid}/cmdline`;
+    if (fs.existsSync(procCmdline)) {
+      return fs.readFileSync(procCmdline, 'utf8').replace(/\0+/g, ' ').trim();
+    }
+  } catch {}
+  try {
+    return execFileSync('ps', ['-p', String(pid), '-o', 'command='], {
+      encoding: 'utf8',
+      timeout: 3000,
+      stdio: ['ignore', 'pipe', 'ignore']
+    }).trim();
+  } catch {
+    return '';
+  }
+}
+
 function restartRunningSidecarServer() {
   const killedPids = new Set();
   const ptrCandidates = [
@@ -245,7 +297,9 @@ function restartRunningSidecarServer() {
       const info = JSON.parse(fs.readFileSync(fp, 'utf8'));
       if (process.platform === 'win32' && info && info.wslDistro) continue;
       const pid = Number(info && info.pid);
-      if (pid > 0 && pid !== process.pid && !killedPids.has(pid)) {
+      if (Number.isInteger(pid) && pid > 0 && pid !== process.pid && !killedPids.has(pid)) {
+        const cmdLine = getProcessCommandLine(pid);
+        if (!cmdLine || !/server\.cjs/i.test(cmdLine)) continue;
         process.kill(pid, 'SIGTERM');
         killedPids.add(pid);
       }
@@ -500,7 +554,20 @@ function buildPatchedAsar(resourcesDir, stripOnly = false) {
       execFileSync(process.execPath, ['--check', checkPath], { stdio: 'pipe' });
     }
 
-    fs.copyFileSync(candidatePath, stagedPath);
+    const stagedTmp = `${stagedPath}.tmp.${process.pid}.${Date.now()}`;
+    try {
+      fs.copyFileSync(candidatePath, stagedTmp);
+      const fd = fs.openSync(stagedTmp, 'r+');
+      try {
+        fs.fsyncSync(fd);
+      } finally {
+        fs.closeSync(fd);
+      }
+      fs.renameSync(stagedTmp, stagedPath);
+    } catch (err) {
+      try { fs.rmSync(stagedTmp, { force: true }); } catch {}
+      throw err;
+    }
     return { ok: true, asarPath, stagedPath };
   } finally {
     try {
@@ -508,6 +575,8 @@ function buildPatchedAsar(resourcesDir, stripOnly = false) {
     } catch {}
   }
 }
+
+const LOCK_ERROR_CODES = new Set(['EBUSY', 'EPERM', 'EACCES']);
 
 function sleepSync(ms) {
   try {
@@ -519,43 +588,64 @@ function sleepSync(ms) {
 }
 
 function trySwapStagedAsar(asarPath, stagedPath, allowKill) {
-  if (!fs.existsSync(stagedPath)) return { applied: false, reason: 'No staged asar' };
-  const killed = Boolean(allowKill && isAntigravityRunning());
-  if (killed) {
+  if (!fs.existsSync(stagedPath)) return { applied: false, reason: 'No staged asar', locked: false };
+  if (allowKill && isAntigravityRunning()) {
     killAntigravityWindows();
   }
   const maxAttempts = allowKill ? 20 : 1;
   const retryDelayMs = 150;
   let lastErr = null;
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    const tmpPrev = `${asarPath}.prev.${Date.now()}`;
+    const tmpPrev = `${asarPath}.prev.${process.pid}.${Date.now()}`;
+    let backupComplete = false;
     try {
       // On Windows, if Antigravity.exe is running, app.asar is locked and rename/copy will throw EBUSY/EPERM.
       const fd = fs.openSync(asarPath, 'r+');
       fs.closeSync(fd);
+      const origSize = fs.statSync(asarPath).size;
       fs.copyFileSync(asarPath, tmpPrev);
+      const backupSize = fs.statSync(tmpPrev).size;
+      if (backupSize !== origSize) {
+        throw new Error(`Backup size mismatch: expected ${origSize}, got ${backupSize}`);
+      }
+      backupComplete = true;
+      const stagedSize = fs.statSync(stagedPath).size;
       fs.copyFileSync(stagedPath, asarPath);
+      const swappedSize = fs.statSync(asarPath).size;
+      if (swappedSize !== stagedSize) {
+        throw new Error(`Swapped ASAR size mismatch: expected ${stagedSize}, got ${swappedSize}`);
+      }
       fs.rmSync(stagedPath, { force: true });
       fs.rmSync(tmpPrev, { force: true });
       return { applied: true };
     } catch (err) {
       lastErr = err;
+      if (backupComplete) {
+        try {
+          if (fs.existsSync(tmpPrev)) {
+            fs.copyFileSync(tmpPrev, asarPath);
+          }
+        } catch {}
+      }
       try {
         if (fs.existsSync(tmpPrev)) {
-          fs.copyFileSync(tmpPrev, asarPath);
           fs.rmSync(tmpPrev, { force: true });
         }
       } catch {}
       const code = err && err.code;
-      const retryable = code === 'EBUSY' || code === 'EPERM' || code === 'EACCES';
-      if (attempt < maxAttempts && retryable) {
+      if (attempt < maxAttempts && LOCK_ERROR_CODES.has(code)) {
         sleepSync(retryDelayMs);
         continue;
       }
       break;
     }
   }
-  return { applied: false, reason: (lastErr && (lastErr.code || lastErr.message)) || 'Swap failed', locked: true };
+  const code = lastErr && lastErr.code;
+  return {
+    applied: false,
+    reason: code || (lastErr && lastErr.message) || 'Swap failed',
+    locked: LOCK_ERROR_CODES.has(code)
+  };
 }
 
 function checkAsarStatus(resourcesDir) {
@@ -701,23 +791,262 @@ async function runDoctor(args, resourcesDir) {
   if (failCount > 0) process.exitCode = 1;
 }
 
+function formatUsage() {
+  return [
+    'Usage: node setup.cjs [options]',
+    '',
+    'Default (no mode flag): install sidecar plugin and build/apply Window HUD ASAR bridge.',
+    '',
+    'Modes:',
+    '  --check                  Inspect installed plugin files and app.asar patch status',
+    '  --doctor [--json]        Run runtime contract diagnostics',
+    '  --apply-staged           Apply staged app.asar.neko-staged (builds if missing)',
+    '  --uninstall              Remove sidecar plugin and strip Window HUD ASAR bridge',
+    '  -h, --help               Show this help message and exit',
+    '',
+    'Options:',
+    '  --install-dir <dir>      Path to Antigravity resources directory containing app.asar',
+    '  --install-dir=<dir>      Same as --install-dir <dir>',
+    '  --sidecar-only           Install sidecar plugin only without patching app.asar',
+    '  --kill                   Stop running Antigravity.exe before swapping app.asar',
+    '  --relaunch               Relaunch Antigravity.exe after swapping app.asar',
+    '  --wsl <distro>           Sync sidecar plugin into the specified WSL distro (Windows)',
+    '  --wsl=<distro>           Same as --wsl <distro>',
+    '  --no-wsl                 Skip automatic WSL sidecar sync (Windows)',
+    '',
+    'Examples:',
+    '  node setup.cjs --check',
+    '  node setup.cjs --doctor --json',
+    '  node setup.cjs --install-dir "D:\\Programs\\Antigravity\\resources" --check',
+    '  node setup.cjs --sidecar-only',
+    '  node setup.cjs --apply-staged --kill --relaunch',
+    '  node setup.cjs --uninstall --kill --relaunch'
+  ].join('\n');
+}
+
+function consumeInstallDirArg(args, index, current) {
+  const arg = args[index];
+  let rawVal;
+  let consumed = 0;
+
+  if (arg === '--install-dir') {
+    if (current.explicit) {
+      return { handled: true, consumed: 0, state: { explicit: true, value: '', error: 'Duplicate --install-dir option' } };
+    }
+    rawVal = args[index + 1];
+    consumed = 1;
+  } else if (arg.startsWith('--install-dir=')) {
+    if (current.explicit) {
+      return { handled: true, consumed: 0, state: { explicit: true, value: '', error: 'Duplicate --install-dir option' } };
+    }
+    rawVal = arg.slice('--install-dir='.length);
+  } else {
+    return { handled: false, consumed: 0, state: current };
+  }
+
+  if (typeof rawVal !== 'string' || !rawVal.trim()) {
+    return { handled: true, consumed: 0, state: { explicit: true, value: '', error: 'Missing path argument for --install-dir' } };
+  }
+  if (rawVal.trim().startsWith('-')) {
+    return {
+      handled: true,
+      consumed: 0,
+      state: {
+        explicit: true,
+        value: '',
+        error: `Missing path argument for --install-dir (option-like value rejected: ${rawVal})`
+      }
+    };
+  }
+  return { handled: true, consumed, state: { explicit: true, value: rawVal, error: '' } };
+}
+
+function parseInstallDirArg(args) {
+  let state = { explicit: false, value: '', error: '' };
+  for (let i = 0; i < args.length; i++) {
+    const step = consumeInstallDirArg(args, i, state);
+    if (!step.handled) continue;
+    state = step.state;
+    if (state.error) return state;
+    i += step.consumed;
+  }
+  return state;
+}
+
+function parseCliArgs(args) {
+  const opts = {
+    help: false,
+    check: false,
+    doctor: false,
+    json: false,
+    uninstall: false,
+    applyStaged: false,
+    sidecarOnly: false,
+    kill: false,
+    relaunch: false,
+    wsl: '',
+    noWsl: false,
+    installDir: { explicit: false, value: '', error: '' },
+    error: ''
+  };
+
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (arg === '--wsl') {
+      if (opts.wsl) {
+        opts.error = 'Duplicate --wsl option';
+        return opts;
+      }
+      const val = args[i + 1];
+      if (!val || val.startsWith('-')) {
+        opts.error = 'Missing distro argument for --wsl';
+        return opts;
+      }
+      opts.wsl = val.trim();
+      if (!opts.wsl) {
+        opts.error = 'Missing distro argument for --wsl';
+        return opts;
+      }
+      i += 1;
+      continue;
+    }
+    if (arg.startsWith('--wsl=')) {
+      if (opts.wsl) {
+        opts.error = 'Duplicate --wsl option';
+        return opts;
+      }
+      const val = arg.slice('--wsl='.length).trim();
+      if (!val) {
+        opts.error = 'Missing distro argument for --wsl';
+        return opts;
+      }
+      opts.wsl = val;
+      continue;
+    }
+    if (arg === '--no-wsl') {
+      opts.noWsl = true;
+      continue;
+    }
+    const installDirStep = consumeInstallDirArg(args, i, opts.installDir);
+    if (installDirStep.handled) {
+      opts.installDir = installDirStep.state;
+      if (opts.installDir.error) {
+        opts.error = opts.installDir.error;
+        return opts;
+      }
+      i += installDirStep.consumed;
+      continue;
+    }
+    if (arg === '--help' || arg === '-h') {
+      opts.help = true;
+      continue;
+    }
+    if (arg === '--check') {
+      opts.check = true;
+      continue;
+    }
+    if (arg === '--doctor') {
+      opts.doctor = true;
+      continue;
+    }
+    if (arg === '--json') {
+      opts.json = true;
+      continue;
+    }
+    if (arg === '--uninstall') {
+      opts.uninstall = true;
+      continue;
+    }
+    if (arg === '--apply-staged') {
+      opts.applyStaged = true;
+      continue;
+    }
+    if (arg === '--sidecar-only') {
+      opts.sidecarOnly = true;
+      continue;
+    }
+    if (arg === '--kill') {
+      opts.kill = true;
+      continue;
+    }
+    if (arg === '--relaunch') {
+      opts.relaunch = true;
+      continue;
+    }
+    if (arg.startsWith('-')) {
+      opts.error = `Unknown option: ${arg}`;
+      return opts;
+    }
+    opts.error = `Unexpected argument: ${arg}`;
+    return opts;
+  }
+
+  const modes = [];
+  if (opts.check) modes.push('--check');
+  if (opts.doctor) modes.push('--doctor');
+  if (opts.uninstall) modes.push('--uninstall');
+  if (opts.applyStaged) modes.push('--apply-staged');
+  if (modes.length > 1) {
+    opts.error = `Conflicting mode options: ${modes.join(', ')}`;
+    return opts;
+  }
+  if (opts.json && !opts.doctor) {
+    opts.error = 'Option --json is only supported with --doctor';
+    return opts;
+  }
+  if (opts.sidecarOnly && modes.length > 0) {
+    opts.error = `Option --sidecar-only cannot be combined with ${modes.join(', ')}`;
+    return opts;
+  }
+  if (opts.sidecarOnly && (opts.kill || opts.relaunch)) {
+    opts.error = 'Options --kill/--relaunch cannot be combined with --sidecar-only';
+    return opts;
+  }
+  if ((opts.kill || opts.relaunch) && (opts.check || opts.doctor)) {
+    opts.error = `Options --kill/--relaunch cannot be combined with ${opts.check ? '--check' : '--doctor'}`;
+    return opts;
+  }
+  if (opts.wsl && opts.noWsl) {
+    opts.error = 'Options --wsl and --no-wsl cannot be combined';
+    return opts;
+  }
+
+  return opts;
+}
+
 async function main() {
   const args = process.argv.slice(2);
-  const idxDir = args.indexOf('--install-dir');
-  const explicitDir = idxDir !== -1 ? args[idxDir + 1] : '';
-  const resourcesDir = resolveAntigravityResourcesDir(explicitDir);
+  const parsed = parseCliArgs(args);
+  if (parsed.error) {
+    console.error(`[gemini-neko-cockpit] ${parsed.error}`);
+    console.error('Run `node setup.cjs --help` for usage.');
+    process.exit(1);
+  }
+  if (parsed.help) {
+    console.log(formatUsage());
+    return;
+  }
 
-  if (args.includes('--check')) {
+  const installDirArg = parsed.installDir;
+  const resourcesDir = installDirArg.explicit
+    ? resolveAntigravityResourcesDir(installDirArg.value)
+    : resolveAntigravityResourcesDir('');
+  if (installDirArg.explicit && !resourcesDir) {
+    console.error(`[gemini-neko-cockpit] Invalid --install-dir (app.asar not found): ${installDirArg.value}`);
+    process.exit(1);
+  }
+
+  if (parsed.check) {
     checkStatus(resourcesDir);
     return;
   }
 
-  if (args.includes('--doctor')) {
+  if (parsed.doctor) {
     await runDoctor(args, resourcesDir);
     return;
   }
 
-  if (args.includes('--uninstall')) {
+  if (parsed.uninstall) {
     restartRunningSidecarServer();
     if (fs.existsSync(PLUGIN_DEST_DIR)) {
       fs.rmSync(PLUGIN_DEST_DIR, { recursive: true, force: true });
@@ -727,31 +1056,30 @@ async function main() {
         syncWslSidecarPlugin(distro, true);
       }
     }
-    const canTouchAsar = Boolean(resourcesDir && !args.includes('--sidecar-only') && (!IS_WSL_LINUX || explicitDir));
+    const canTouchAsar = Boolean(resourcesDir && !parsed.sidecarOnly && (!IS_WSL_LINUX || installDirArg.explicit));
     if (canTouchAsar && fs.existsSync(path.join(resourcesDir, 'app.asar'))) {
       const res = buildPatchedAsar(resourcesDir, true);
       if (res.ok) {
-        const allowKill = args.includes('--kill');
-        const swap = trySwapStagedAsar(res.asarPath, res.stagedPath, allowKill);
+        const swap = trySwapStagedAsar(res.asarPath, res.stagedPath, parsed.kill);
         console.log('[gemini-neko-cockpit] Uninstall ASAR swap:', swap);
-        if (swap.applied && args.includes('--relaunch')) relaunchAntigravityWindows(resourcesDir);
+        if (swap.applied && parsed.relaunch) relaunchAntigravityWindows(resourcesDir);
       }
     }
     console.log('[gemini-neko-cockpit] Uninstalled cleanly.');
     return;
   }
 
-  if (args.includes('--apply-staged')) {
+  if (parsed.applyStaged) {
     if (!resourcesDir) throw new Error('Antigravity resources directory not found');
     const asarPath = path.join(resourcesDir, 'app.asar');
     const stagedPath = path.join(resourcesDir, 'app.asar.neko-staged');
     if (!fs.existsSync(stagedPath)) {
       buildPatchedAsar(resourcesDir, false);
     }
-    const swap = trySwapStagedAsar(asarPath, stagedPath, args.includes('--kill'));
+    const swap = trySwapStagedAsar(asarPath, stagedPath, parsed.kill);
     console.log('[gemini-neko-cockpit] Apply staged ASAR:', swap);
     if (!swap.applied) process.exitCode = 1;
-    else if (args.includes('--relaunch')) relaunchAntigravityWindows(resourcesDir);
+    else if (parsed.relaunch) relaunchAntigravityWindows(resourcesDir);
     return;
   }
 
@@ -766,7 +1094,7 @@ async function main() {
     }
   }
 
-  if (IS_WSL_LINUX && !explicitDir) {
+  if (IS_WSL_LINUX && !installDirArg.explicit) {
     if (resourcesDir) {
       const hostStatus = checkAsarStatus(resourcesDir);
       if (hostStatus.hudMainPatched && hostStatus.hudPreloadPatched) {
@@ -778,24 +1106,36 @@ async function main() {
     return;
   }
 
-  if (resourcesDir && !args.includes('--sidecar-only')) {
+  if (resourcesDir && !parsed.sidecarOnly) {
     const built = buildPatchedAsar(resourcesDir, false);
     if (built.ok) {
-      const swap = trySwapStagedAsar(built.asarPath, built.stagedPath, args.includes('--kill'));
+      const swap = trySwapStagedAsar(built.asarPath, built.stagedPath, parsed.kill);
       if (swap.applied) {
         console.log('[gemini-neko-cockpit] Window HUD & Context Observer ASAR bridge applied!');
-        if (args.includes('--relaunch')) relaunchAntigravityWindows(resourcesDir);
+        if (parsed.relaunch) relaunchAntigravityWindows(resourcesDir);
       } else {
         console.log('[gemini-neko-cockpit] Antigravity is running; ASAR bridge validated & staged at:');
         console.log('  ', built.stagedPath);
         console.log('  Close Antigravity and run `双击安装观察窗补丁.bat` (or `node setup.cjs --apply-staged --kill --relaunch`) to activate the Gemini catgirl widget & context observer.');
-        if (args.includes('--kill')) process.exitCode = 1;
+        if (parsed.kill) process.exitCode = 1;
       }
     }
   }
 }
 
-main().catch((err) => {
-  console.error('[gemini-neko-cockpit] Setup failed:', err);
-  process.exit(1);
-});
+module.exports = {
+  resolveAntigravityResourcesDir,
+  parseInstallDirArg,
+  parseCliArgs,
+  formatUsage,
+  getProcessCommandLine,
+  restartRunningSidecarServer,
+  trySwapStagedAsar
+};
+
+if (require.main === module) {
+  main().catch((err) => {
+    console.error('[gemini-neko-cockpit] Setup failed:', err);
+    process.exit(1);
+  });
+}

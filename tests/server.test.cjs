@@ -529,6 +529,22 @@ describe('ASAR HUD patch status detection (direct & ag-plugin-hub)', () => {
 });
 
 describe('hud/main_bridge.js IPC contract (mocked Electron)', () => {
+  function makeTrustedMock(handlers, extraElectron = {}) {
+    const fakeFrame = { url: 'vscode-file://vscode-app/c:/app/index.html', parent: null };
+    const fakeSender = { mainFrame: fakeFrame };
+    const fakeWin = { isDestroyed: () => false, webContents: fakeSender };
+    return {
+      event: { sender: fakeSender, senderFrame: fakeFrame },
+      electron: {
+        ipcMain: { handle: (ch, fn) => handlers.set(ch, fn) },
+        dialog: { showOpenDialog: async () => ({ canceled: true, filePaths: [] }) },
+        BrowserWindow: { fromWebContents: (wc) => (wc === fakeSender ? fakeWin : null) },
+        shell: {},
+        ...extraElectron
+      }
+    };
+  }
+
   function loadMainBridge(fakeElectron, fakeProcess) {
     const bridgeCode = fs.readFileSync(path.join(REPO_ROOT, 'hud', 'main_bridge.js'), 'utf8');
     const sandbox = {
@@ -554,17 +570,10 @@ describe('hud/main_bridge.js IPC contract (mocked Electron)', () => {
 
   it('registers neko:restart-app and rejects safely when app.relaunch is unavailable', async () => {
     const handlers = new Map();
-    loadMainBridge(
-      {
-        ipcMain: { handle: (ch, fn) => handlers.set(ch, fn) },
-        dialog: { showOpenDialog: async () => ({ canceled: true, filePaths: [] }) },
-        BrowserWindow: { fromWebContents: () => null },
-        shell: {}
-      },
-      { platform: 'linux', env: {}, version: process.version }
-    );
+    const mock = makeTrustedMock(handlers);
+    loadMainBridge(mock.electron, { platform: 'linux', env: {}, version: process.version });
     assert.ok(handlers.has('neko:restart-app'));
-    const res = await handlers.get('neko:restart-app')({});
+    const res = await handlers.get('neko:restart-app')(mock.event);
     assert.equal(res.ok, false);
     assert.match(res.error, /不支持应用内一键重启/);
   });
@@ -573,24 +582,18 @@ describe('hud/main_bridge.js IPC contract (mocked Electron)', () => {
     const handlers = new Map();
     let relaunched = 0;
     let exitedWith = null;
-    loadMainBridge(
-      {
-        ipcMain: { handle: (ch, fn) => handlers.set(ch, fn) },
-        dialog: { showOpenDialog: async () => ({ canceled: true, filePaths: [] }) },
-        BrowserWindow: { fromWebContents: () => null },
-        shell: {},
-        app: {
-          relaunch: () => { relaunched += 1; },
-          exit: (code) => { exitedWith = code; }
-        }
-      },
-      { platform: 'win32', env: {}, version: process.version }
-    );
-    const first = await handlers.get('neko:restart-app')({});
+    const mock = makeTrustedMock(handlers, {
+      app: {
+        relaunch: () => { relaunched += 1; },
+        exit: (code) => { exitedWith = code; }
+      }
+    });
+    loadMainBridge(mock.electron, { platform: 'win32', env: {}, version: process.version });
+    const first = await handlers.get('neko:restart-app')(mock.event);
     assert.equal(first.ok, true);
     assert.equal(relaunched, 1);
 
-    const second = await handlers.get('neko:restart-app')({});
+    const second = await handlers.get('neko:restart-app')(mock.event);
     assert.equal(second.ok, false);
     assert.match(second.error, /操作过于频繁/);
 

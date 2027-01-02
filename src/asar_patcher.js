@@ -1,6 +1,7 @@
 'use strict';
 
 const fs = require('fs');
+const path = require('path');
 const crypto = require('crypto');
 
 const BLOCK_SIZE = 4 * 1024 * 1024;
@@ -27,9 +28,13 @@ function readAsarLayout(archivePath) {
   const data = fs.readFileSync(archivePath);
   if (data.length < 16 || data.readUInt32LE(0) !== 4) throw new Error('Invalid ASAR header');
   const headerSize = data.readUInt32LE(4);
+  const headerSize2 = data.readUInt32LE(8);
   const jsonSize = data.readUInt32LE(12);
   if (headerSize < 8 || jsonSize > headerSize - 8 || 8 + headerSize > data.length) {
     throw new Error('Truncated ASAR header');
+  }
+  if (headerSize2 !== headerSize - 4) {
+    throw new Error(`Invalid ASAR headerSize2: expected ${headerSize - 4}, got ${headerSize2}`);
   }
   const header = JSON.parse(data.subarray(16, 16 + jsonSize).toString('utf8'));
   const files = new Map();
@@ -77,9 +82,13 @@ function patchAsarArchive(sourceAsarPath, destAsarPath, modifierMap) {
     throw new Error('Invalid ASAR header');
   }
   const headerSize = data.readUInt32LE(4);
+  const headerSize2 = data.readUInt32LE(8);
   const jsonSize = data.readUInt32LE(12);
   if (headerSize < 8 || jsonSize > headerSize - 8 || 8 + headerSize > data.length) {
     throw new Error('Truncated ASAR header');
+  }
+  if (headerSize2 !== headerSize - 4) {
+    throw new Error(`Invalid ASAR headerSize2: expected ${headerSize - 4}, got ${headerSize2}`);
   }
   const payloadStart = 8 + headerSize;
   const header = JSON.parse(data.subarray(16, 16 + jsonSize).toString('utf8'));
@@ -147,7 +156,27 @@ function patchAsarArchive(sourceAsarPath, destAsarPath, modifierMap) {
   newJsonBuf.copy(headerPre, 16);
 
   const outBuf = Buffer.concat([headerPre, ...bodyChunks]);
-  fs.writeFileSync(destAsarPath, outBuf);
+  const destDir = path.dirname(path.resolve(destAsarPath));
+  const destName = path.basename(destAsarPath);
+  const tmpPath = path.join(destDir, `.${destName}.tmp.${process.pid}.${Date.now()}`);
+  let fd;
+  try {
+    fd = fs.openSync(tmpPath, 'w');
+    let offset = 0;
+    while (offset < outBuf.length) {
+      offset += fs.writeSync(fd, outBuf, offset, outBuf.length - offset);
+    }
+    fs.fsyncSync(fd);
+    fs.closeSync(fd);
+    fd = undefined;
+    fs.renameSync(tmpPath, destAsarPath);
+  } catch (err) {
+    if (fd !== undefined) {
+      try { fs.closeSync(fd); } catch {}
+    }
+    try { fs.rmSync(tmpPath, { force: true }); } catch {}
+    throw err;
+  }
   return modifiedFiles;
 }
 
