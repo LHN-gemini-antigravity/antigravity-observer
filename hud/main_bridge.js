@@ -16,12 +16,168 @@
 
     const PLUGIN_DIR = path.join(os.homedir(), '.gemini', 'config', 'plugins', 'gemini-neko-cockpit');
     const PREFS_PATH = path.join(PLUGIN_DIR, 'hud_prefs.json');
+    const SIDECAR_MANIFEST_PATH = path.join(PLUGIN_DIR, 'sidecars', 'neko-cockpit', 'sidecar.json');
+    const PROMPT_QUOTA_LOG_PATH = path.join(PLUGIN_DIR, 'prompt_quota_log.json');
     const CUSTOM_ASSETS_DIR = path.join(PLUGIN_DIR, 'assets', 'custom');
+    const CUSTOM_SOUNDS_DIR = path.join(PLUGIN_DIR, 'assets', 'custom_sounds');
     const RUNTIME_PTR_PATH = path.join(PLUGIN_DIR, 'runtime_server.json');
+    const DAILY_CACHE_PATH = path.join(PLUGIN_DIR, 'daily_tokens_cache.json');
+    const ACCOUNT_QUOTAS_PATH = path.join(PLUGIN_DIR, 'account_quotas.json');
+    const MAX_REMEMBERED_ACCOUNTS = 4;
     const DAEMON_DIR = path.join(os.homedir(), '.gemini', 'antigravity', 'daemon');
     const BRAIN_DIR = path.join(os.homedir(), '.gemini', 'antigravity', 'brain');
+    const PROJECTS_DIR = path.join(os.homedir(), '.gemini', 'config', 'projects');
+
+    function tryRequireDistMod(name) {
+      try { return require('./' + name); } catch {}
+      const distDirs = [];
+      try {
+        if (electron && electron.app && typeof electron.app.getAppPath === 'function') {
+          const ap = electron.app.getAppPath();
+          if (ap) distDirs.push(path.join(ap, 'dist'));
+        }
+      } catch {}
+      try {
+        if (require.main && require.main.filename) {
+          distDirs.push(path.dirname(require.main.filename));
+        }
+      } catch {}
+      for (const dir of distDirs) {
+        try {
+          return require(path.join(dir, name));
+        } catch {}
+      }
+      return null;
+    }
+
+    function getActiveWslDistro() {
+      if (process.platform !== 'win32') return '';
+      try {
+        const wslMod = tryRequireDistMod('wsl');
+        if (wslMod && typeof wslMod.getActiveWslDistro === 'function') {
+          const d = wslMod.getActiveWslDistro();
+          if (typeof d === 'string' && d.trim()) return d.trim();
+        }
+      } catch {}
+      return '';
+    }
+
+    let _wslHomeCache = { distro: '', homePosix: '', authoritative: false, resolving: false };
+
+    function toWslUncPath(distro, posixPath) {
+      const cleanPosix = String(posixPath || '/').startsWith('/') ? String(posixPath || '/') : `/${posixPath}`;
+      try {
+        const wslMod = tryRequireDistMod('wsl');
+        if (wslMod && typeof wslMod.distroToWindowsPath === 'function') {
+          return wslMod.distroToWindowsPath(cleanPosix, distro);
+        }
+      } catch {}
+      return `\\\\wsl.localhost\\${distro}${cleanPosix.replace(/\//g, '\\')}`;
+    }
+
+    function kickResolveWslHome(distro) {
+      if (!distro || _wslHomeCache.resolving) return;
+      if (_wslHomeCache.distro === distro && _wslHomeCache.authoritative && _wslHomeCache.homePosix) return;
+      try {
+        const wslMod = tryRequireDistMod('wsl');
+        if (!wslMod || typeof wslMod.getDistroHome !== 'function') return;
+        _wslHomeCache.resolving = true;
+        Promise.resolve(wslMod.getDistroHome(distro))
+          .then((home) => {
+            if (typeof home === 'string' && home.startsWith('/')) {
+              _wslHomeCache = { distro, homePosix: home.replace(/\/+$/, '') || '/', authoritative: true, resolving: false };
+            } else {
+              _wslHomeCache.resolving = false;
+            }
+          })
+          .catch(() => {
+            _wslHomeCache.resolving = false;
+          });
+      } catch {
+        _wslHomeCache.resolving = false;
+      }
+    }
+
+    function getWslHomePosixSync(distro) {
+      if (!distro) return '';
+      if (_wslHomeCache.distro === distro && _wslHomeCache.homePosix) {
+        if (!_wslHomeCache.authoritative) kickResolveWslHome(distro);
+        return _wslHomeCache.homePosix;
+      }
+      kickResolveWslHome(distro);
+      const probeMarkers = ['.antigravity-server', '.gemini'];
+      try {
+        for (const marker of probeMarkers) {
+          const homeRoot = toWslUncPath(distro, '/home');
+          if (fs.existsSync(homeRoot)) {
+            for (const ent of fs.readdirSync(homeRoot, { withFileTypes: true })) {
+              if (!ent.isDirectory()) continue;
+              const candPosix = `/home/${ent.name}`;
+              if (fs.existsSync(toWslUncPath(distro, `${candPosix}/${marker}`))) {
+                _wslHomeCache = { distro, homePosix: candPosix, authoritative: false, resolving: _wslHomeCache.resolving };
+                return candPosix;
+              }
+            }
+          }
+          if (fs.existsSync(toWslUncPath(distro, `/root/${marker}`))) {
+            _wslHomeCache = { distro, homePosix: '/root', authoritative: false, resolving: _wslHomeCache.resolving };
+            return '/root';
+          }
+        }
+      } catch {}
+      return '/root';
+    }
+
+    function getActiveRuntimePaths() {
+      const distro = getActiveWslDistro();
+      if (!distro) {
+        return {
+          isWsl: false,
+          distro: '',
+          pluginDir: PLUGIN_DIR,
+          sidecarManifestPath: SIDECAR_MANIFEST_PATH,
+          runtimePtrPath: RUNTIME_PTR_PATH,
+          sidecarDataDir: path.join(os.homedir(), '.gemini', 'antigravity', 'sidecar_data'),
+          daemonDir: DAEMON_DIR,
+          brainDir: BRAIN_DIR,
+          projectsDir: PROJECTS_DIR,
+          promptQuotaLogPath: PROMPT_QUOTA_LOG_PATH,
+          dailyCachePath: DAILY_CACHE_PATH
+        };
+      }
+      const homePosix = getWslHomePosixSync(distro);
+      const homeWin = toWslUncPath(distro, homePosix);
+      const wslPluginDir = path.join(homeWin, '.gemini', 'config', 'plugins', 'gemini-neko-cockpit');
+      const safeDistro = distro.replace(/[^a-zA-Z0-9_-]/g, '_');
+      return {
+        isWsl: true,
+        distro,
+        pluginDir: wslPluginDir,
+        sidecarManifestPath: path.join(wslPluginDir, 'sidecars', 'neko-cockpit', 'sidecar.json'),
+        runtimePtrPath: path.join(wslPluginDir, 'runtime_server.json'),
+        sidecarDataDir: path.join(homeWin, '.gemini', 'antigravity', 'sidecar_data'),
+        daemonDir: path.join(homeWin, '.gemini', 'antigravity', 'daemon'),
+        brainDir: path.join(homeWin, '.gemini', 'antigravity', 'brain'),
+        projectsDir: path.join(homeWin, '.gemini', 'config', 'projects'),
+        promptQuotaLogPath: path.join(wslPluginDir, 'prompt_quota_log.json'),
+        dailyCachePath: path.join(PLUGIN_DIR, `daily_tokens_cache.wsl_${safeDistro}.json`)
+      };
+    }
     const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    const FRAME_KEYS = ['idle', 'eat', 'grin', 'xd'];
+    const SENDER_UUID_RE = /\bsender=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?![/a-z0-9_-])/i;
+    const FRAME_KEYS = ['idle', 'eat', 'grin', 'xd', 'wait'];
+    const CUSTOM_SOUND_SLOTS = ['press', 'release', 'complete', 'review'];
+    const BUILTIN_SKINS = ['purple', 'heterochromia'];
+    const BUNDLED_ASSETS_DIR = (() => {
+      try {
+        if (typeof __dirname !== 'string' || !__dirname) return '';
+        const cand = path.resolve(__dirname, '..', 'assets');
+        if (cand.toLowerCase().includes('.asar')) return '';
+        return fs.existsSync(path.join(cand, 'frames', 'idle.webp')) ? cand : '';
+      } catch {
+        return '';
+      }
+    })();
 
     const DEFAULT_ANCHOR = {
       v: 2,
@@ -35,16 +191,42 @@
       prefsVersion: 2,
       enabled: true,
       showStatsBar: true,
+      statsBarFontSize: 10.5,
       size: 112,
       bubbleScale: 1,
+      bubbleFontScale: 1,
+      bubbleAutoHideSec: 8,
+      turnCostAutoHideSec: 10,
+      bubbleStyle: 'text',
+      openSidecarShortcut: 'off',
+      pinObserverToolbar: false,
       opacity: 1,
       soundEnabled: true,
       soundSet: 'boing',
       volume: 0.78,
       customAudioPath: '',
+      customSounds: {
+        press: '',
+        release: '',
+        complete: '',
+        review: ''
+      },
+      customSoundNames: {
+        press: '',
+        release: '',
+        complete: '',
+        review: ''
+      },
+      avoidSidePane: true,
+      avoidLeftSidebar: true,
+      avoidScrollbar: false,
+      scrollbarMargin: 16,
       completionEasterEgg: true,
       completionSound: false,
       turnCostBubble: true,
+      reviewAlertEnabled: true,
+      reviewAlertSound: true,
+      skin: 'purple',
       anchor: { ...DEFAULT_ANCHOR },
       patCount: 0,
       customDialogues: [],
@@ -52,7 +234,8 @@
         idle: '',
         eat: '',
         grin: '',
-        xd: ''
+        xd: '',
+        wait: ''
       }
     };
 
@@ -63,7 +246,8 @@
       'nya_release',
       'duck_press',
       'duck_release',
-      'combo_chime'
+      'combo_chime',
+      'review_alert'
     ];
 
     const AUDIO_MIME_MAP = {
@@ -100,20 +284,20 @@
       return new Set(Object.keys(allowedExts).map((e) => String(e).toLowerCase()));
     }
 
-    function resolveSafeCustomAssetPath(rawPath, allowedExts) {
+    function resolveSafeCustomAssetPath(rawPath, allowedExts, baseDir = CUSTOM_ASSETS_DIR) {
       try {
         if (typeof rawPath !== 'string') return null;
         const trimmed = rawPath.trim();
         if (!trimmed || trimmed.includes('\0')) return null;
         if (trimmed.split(/[\\/]+/).includes('..')) return null;
         if (!path.isAbsolute(trimmed)) return null;
-        if (!fs.existsSync(CUSTOM_ASSETS_DIR)) return null;
+        if (!baseDir || !fs.existsSync(baseDir)) return null;
 
         const ext = path.extname(trimmed).toLowerCase();
         const extSet = normalizeAllowedExts(allowedExts);
         if (extSet && (!ext || !extSet.has(ext))) return null;
 
-        const assetsReal = fs.realpathSync(CUSTOM_ASSETS_DIR);
+        const assetsReal = fs.realpathSync(baseDir);
         const lst = fs.lstatSync(trimmed);
         if (lst.isSymbolicLink() || !lst.isFile()) return null;
 
@@ -139,6 +323,13 @@
       } catch {
         return null;
       }
+    }
+
+    function resolveSafeCustomSoundPath(rawPath) {
+      return (
+        resolveSafeCustomAssetPath(rawPath, AUDIO_EXTS, CUSTOM_SOUNDS_DIR) ||
+        resolveSafeCustomAssetPath(rawPath, AUDIO_EXTS, CUSTOM_ASSETS_DIR)
+      );
     }
 
     function isTrustedSenderFrame(event) {
@@ -228,11 +419,38 @@
     }
 
     function normalizeCustomFrames(raw) {
-      const out = { idle: '', eat: '', grin: '', xd: '' };
+      const out = { idle: '', eat: '', grin: '', xd: '', wait: '' };
       if (!raw || typeof raw !== 'object') return out;
       for (const k of FRAME_KEYS) {
         const rawVal = typeof raw[k] === 'string' ? raw[k].trim() : '';
         out[k] = rawVal ? (resolveSafeCustomAssetPath(rawVal, IMAGE_EXTS) || '') : '';
+      }
+      return out;
+    }
+
+    function normalizeCustomSounds(raw, legacyPath) {
+      const out = { press: '', release: '', complete: '', review: '' };
+      if (raw && typeof raw === 'object') {
+        for (const k of CUSTOM_SOUND_SLOTS) {
+          const rawVal = typeof raw[k] === 'string' ? raw[k].trim() : '';
+          out[k] = rawVal ? (resolveSafeCustomSoundPath(rawVal) || '') : '';
+        }
+      }
+      if (!out.release && typeof legacyPath === 'string' && legacyPath.trim()) {
+        out.release = resolveSafeCustomSoundPath(legacyPath.trim()) || '';
+      }
+      return out;
+    }
+
+    function normalizeCustomSoundNames(raw, sounds) {
+      const out = { press: '', release: '', complete: '', review: '' };
+      for (const k of CUSTOM_SOUND_SLOTS) {
+        if (!sounds || !sounds[k]) {
+          out[k] = '';
+          continue;
+        }
+        const nm = raw && typeof raw === 'object' && typeof raw[k] === 'string' ? raw[k].trim().slice(0, 120) : '';
+        out[k] = nm;
       }
       return out;
     }
@@ -243,10 +461,31 @@
       merged.prefsVersion = 2;
       merged.enabled = merged.enabled !== false;
       merged.showStatsBar = merged.showStatsBar !== false;
+      const sfs = Number(merged.statsBarFontSize);
+      merged.statsBarFontSize = Number.isFinite(sfs)
+        ? Math.max(9, Math.min(16, Math.round(sfs * 2) / 2))
+        : DEFAULT_PREFS.statsBarFontSize;
       const sz = Number(merged.size);
       merged.size = Number.isFinite(sz) ? Math.max(64, Math.min(200, Math.round(sz))) : DEFAULT_PREFS.size;
       const bs = Number(merged.bubbleScale);
       merged.bubbleScale = Number.isFinite(bs) ? Math.max(0.65, Math.min(1.6, Math.round(bs * 100) / 100)) : 1;
+      const bfs = Number(merged.bubbleFontScale);
+      merged.bubbleFontScale = Number.isFinite(bfs)
+        ? Math.max(0.75, Math.min(1.6, Math.round(bfs * 100) / 100))
+        : DEFAULT_PREFS.bubbleFontScale;
+      const bAuto = Number(merged.bubbleAutoHideSec);
+      merged.bubbleAutoHideSec = Number.isFinite(bAuto)
+        ? (bAuto <= 0 ? 0 : Math.max(1, Math.min(60, Math.round(bAuto))))
+        : DEFAULT_PREFS.bubbleAutoHideSec;
+      const tAuto = Number(merged.turnCostAutoHideSec);
+      merged.turnCostAutoHideSec = Number.isFinite(tAuto)
+        ? (tAuto <= 0 ? 0 : Math.max(1, Math.min(60, Math.round(tAuto))))
+        : DEFAULT_PREFS.turnCostAutoHideSec;
+      merged.bubbleStyle = merged.bubbleStyle === 'bars' ? 'bars' : 'text';
+      merged.openSidecarShortcut = ['middle-click', 'both'].includes(merged.openSidecarShortcut)
+        ? 'middle-click'
+        : 'off';
+      merged.pinObserverToolbar = Boolean(merged.pinObserverToolbar);
       const op = Number(merged.opacity);
       merged.opacity = Number.isFinite(op) ? Math.max(0.35, Math.min(1, Math.round(op * 100) / 100)) : 1;
       merged.soundEnabled = merged.soundEnabled !== false;
@@ -254,10 +493,23 @@
       const vol = Number(merged.volume);
       merged.volume = Number.isFinite(vol) ? Math.max(0, Math.min(1, Math.round(vol * 100) / 100)) : DEFAULT_PREFS.volume;
       const rawAudioPath = typeof merged.customAudioPath === 'string' ? merged.customAudioPath.trim() : '';
-      merged.customAudioPath = rawAudioPath ? (resolveSafeCustomAssetPath(rawAudioPath, AUDIO_EXTS) || '') : '';
+      merged.customAudioPath = rawAudioPath ? (resolveSafeCustomSoundPath(rawAudioPath) || '') : '';
+      merged.customSounds = normalizeCustomSounds(merged.customSounds, merged.customAudioPath);
+      merged.customSoundNames = normalizeCustomSoundNames(merged.customSoundNames, merged.customSounds);
+      merged.customAudioPath = merged.customSounds.release || '';
+      merged.avoidSidePane = merged.avoidSidePane !== false;
+      merged.avoidLeftSidebar = merged.avoidLeftSidebar !== false;
+      merged.avoidScrollbar = Boolean(merged.avoidScrollbar);
+      const sm = Number(merged.scrollbarMargin);
+      merged.scrollbarMargin = Number.isFinite(sm)
+        ? Math.max(6, Math.min(48, Math.round(sm)))
+        : DEFAULT_PREFS.scrollbarMargin;
       merged.completionEasterEgg = merged.completionEasterEgg !== false;
       merged.completionSound = Boolean(merged.completionSound);
       merged.turnCostBubble = merged.turnCostBubble !== false;
+      merged.reviewAlertEnabled = merged.reviewAlertEnabled !== false;
+      merged.reviewAlertSound = merged.reviewAlertSound !== false;
+      merged.skin = BUILTIN_SKINS.includes(merged.skin) ? merged.skin : 'purple';
       merged.anchor = normalizeAnchor(merged.anchor, rawVer);
       const pats = Number(merged.patCount);
       merged.patCount = Number.isFinite(pats) && pats >= 0 ? Math.floor(pats) : 0;
@@ -278,6 +530,44 @@
       return normalized;
     }
 
+    function syncSidecarToolbarPinFile(manifestPath, enabled) {
+      try {
+        if (!manifestPath || !fs.existsSync(manifestPath)) return false;
+        const raw = fs.readFileSync(manifestPath, 'utf8');
+        const manifest = JSON.parse(raw);
+        if (!manifest || !manifest.ui_config || !Array.isArray(manifest.ui_config.views) || !manifest.ui_config.views[0]) {
+          return false;
+        }
+        const view = manifest.ui_config.views[0];
+        const prevPinned = Boolean(view.show_in_toolbar);
+        const nextPinned = Boolean(enabled);
+        if (prevPinned === nextPinned) return false;
+        if (nextPinned) {
+          view.show_in_toolbar = true;
+        } else {
+          delete view.show_in_toolbar;
+        }
+        const tmp = `${manifestPath}.tmp.${process.pid}.${Date.now()}`;
+        fs.writeFileSync(tmp, JSON.stringify(manifest, null, 2) + '\n', 'utf8');
+        try {
+          fs.renameSync(tmp, manifestPath);
+        } catch {
+          fs.copyFileSync(tmp, manifestPath);
+          fs.rmSync(tmp, { force: true });
+        }
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    function syncSidecarToolbarPin(enabled) {
+      const localChanged = syncSidecarToolbarPinFile(SIDECAR_MANIFEST_PATH, enabled);
+      const envPaths = getActiveRuntimePaths();
+      const wslChanged = envPaths.isWsl ? syncSidecarToolbarPinFile(envPaths.sidecarManifestPath, enabled) : false;
+      return localChanged || wslChanged;
+    }
+
     function savePrefs(patch) {
       const current = loadPrefs();
       const nextRaw = { ...current, ...(patch && typeof patch === 'object' ? patch : {}), prefsVersion: 2 };
@@ -291,6 +581,9 @@
         } catch {
           fs.copyFileSync(tmp, PREFS_PATH);
           fs.rmSync(tmp, { force: true });
+        }
+        if (patch && typeof patch === 'object' && Object.prototype.hasOwnProperty.call(patch, 'pinObserverToolbar')) {
+          syncSidecarToolbarPin(next.pinObserverToolbar);
         }
         return { ok: true, prefs: next };
       } catch (err) {
@@ -319,13 +612,119 @@
       return b64 ? `data:${mime};base64,${b64}` : '';
     }
 
+    function getAssetRootCandidates() {
+      const list = [];
+      const seen = new Set();
+      const add = (dir) => {
+        if (!dir) return;
+        const resolved = path.resolve(dir);
+        const key = process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+        if (seen.has(key)) return;
+        seen.add(key);
+        try {
+          if (fs.existsSync(resolved) && fs.statSync(resolved).isDirectory()) {
+            list.push(resolved);
+          }
+        } catch {}
+      };
+      add(BUNDLED_ASSETS_DIR);
+      add(path.join(PLUGIN_DIR, 'assets'));
+      if (process.env.AG_HUB_HOME) {
+        add(path.join(process.env.AG_HUB_HOME, 'plugins', 'gemini-neko-cockpit', 'assets'));
+        add(path.join(process.env.AG_HUB_HOME, 'plugins', 'antigravity-observer', 'assets'));
+      }
+      add(path.join(os.homedir(), '.ag-plugin-hub', 'plugins', 'gemini-neko-cockpit', 'assets'));
+      add(path.join(os.homedir(), '.ag-plugin-hub', 'plugins', 'antigravity-observer', 'assets'));
+      return list;
+    }
+
+    function resolveBundledAssetPath(...segments) {
+      for (const root of getAssetRootCandidates()) {
+        const candidate = path.join(root, ...segments);
+        try {
+          if (fs.existsSync(candidate)) return candidate;
+        } catch {}
+      }
+      return path.join(PLUGIN_DIR, 'assets', ...segments);
+    }
+
+    let lastAssetsSyncAt = 0;
+
+    function syncBundledAssetsIfNeeded() {
+      try {
+        const destRoot = path.join(PLUGIN_DIR, 'assets');
+        const now = Date.now();
+        if (lastAssetsSyncAt > 0 && now - lastAssetsSyncAt < 10000 && fs.existsSync(path.join(destRoot, 'frames', 'idle.webp'))) {
+          return;
+        }
+        const destKey = process.platform === 'win32' ? path.resolve(destRoot).toLowerCase() : path.resolve(destRoot);
+        const srcRoot = BUNDLED_ASSETS_DIR || getAssetRootCandidates().find((r) => {
+          const rk = process.platform === 'win32' ? path.resolve(r).toLowerCase() : path.resolve(r);
+          return rk !== destKey;
+        }) || '';
+        if (!srcRoot) return;
+        const srcKey = process.platform === 'win32' ? path.resolve(srcRoot).toLowerCase() : path.resolve(srcRoot);
+        if (srcKey === destKey) return;
+
+        const relFiles = [['logo.png']];
+        for (const name of FRAME_KEYS) {
+          relFiles.push(['frames', `${name}.webp`]);
+        }
+        for (const skinId of BUILTIN_SKINS) {
+          if (skinId === 'purple') continue;
+          for (const name of FRAME_KEYS) {
+            relFiles.push(['skins', skinId, `${name}.webp`]);
+          }
+        }
+        for (const name of SOUND_FILES) {
+          relFiles.push(['sounds', `${name}.wav`]);
+        }
+
+        for (const segs of relFiles) {
+          try {
+            const srcFile = path.join(srcRoot, ...segs);
+            if (!fs.existsSync(srcFile)) continue;
+            const srcSt = fs.statSync(srcFile);
+            if (!srcSt.isFile() || srcSt.size <= 0) continue;
+            const destFile = path.join(destRoot, ...segs);
+            let needCopy = true;
+            try {
+              if (fs.existsSync(destFile)) {
+                const destSt = fs.statSync(destFile);
+                if (destSt.isFile() && destSt.size === srcSt.size) needCopy = false;
+              }
+            } catch {}
+            if (!needCopy) continue;
+            fs.mkdirSync(path.dirname(destFile), { recursive: true });
+            fs.copyFileSync(srcFile, destFile);
+          } catch {}
+        }
+        lastAssetsSyncAt = Date.now();
+      } catch {}
+    }
+
+    syncBundledAssetsIfNeeded();
+
     function loadBootAssets(prefs) {
+      syncBundledAssetsIfNeeded();
+      const builtinSkins = { purple: {}, heterochromia: {} };
+      for (const name of FRAME_KEYS) {
+        const purplePath = resolveBundledAssetPath('frames', `${name}.webp`);
+        const purpleUrl = readImageDataUrl(purplePath, 2 * 1024 * 1024);
+        if (purpleUrl) builtinSkins.purple[name] = purpleUrl;
+
+        const heteroPath = resolveBundledAssetPath('skins', 'heterochromia', `${name}.webp`);
+        const heteroUrl = readImageDataUrl(heteroPath, 2 * 1024 * 1024);
+        if (heteroUrl) builtinSkins.heterochromia[name] = heteroUrl;
+        else if (purpleUrl) builtinSkins.heterochromia[name] = purpleUrl;
+      }
+
+      const activeSkin = (prefs && BUILTIN_SKINS.includes(prefs.skin)) ? prefs.skin : 'purple';
       const defaultFrames = {};
       const frames = {};
       const customFrames = (prefs && prefs.customFrames) || {};
       for (const name of FRAME_KEYS) {
-        const defPath = path.join(PLUGIN_DIR, 'assets', 'frames', `${name}.webp`);
-        const defUrl = readImageDataUrl(defPath, 2 * 1024 * 1024);
+        const defUrl = builtinSkins[activeSkin][name] || builtinSkins.purple[name] || '';
         if (defUrl) defaultFrames[name] = defUrl;
 
         const safeCustomFrame = customFrames[name]
@@ -341,32 +740,35 @@
 
       const sounds = {};
       for (const name of SOUND_FILES) {
-        const sp = path.join(PLUGIN_DIR, 'assets', 'sounds', `${name}.wav`);
+        const sp = resolveBundledAssetPath('sounds', `${name}.wav`);
         const b64 = readBase64Asset(sp, 2 * 1024 * 1024);
         if (b64) {
           sounds[name] = b64;
         }
       }
 
-      let customAudio = null;
-      if (prefs && prefs.customAudioPath) {
-        const safeAudioPath = resolveSafeCustomAssetPath(prefs.customAudioPath, AUDIO_EXTS);
-        if (safeAudioPath) {
-          const ext = path.extname(safeAudioPath).toLowerCase();
-          const mime = AUDIO_MIME_MAP[ext] || '';
-          const b64 = mime ? readBase64Asset(safeAudioPath, 8 * 1024 * 1024) : '';
-          if (b64) {
-            customAudio = {
-              path: safeAudioPath,
-              name: path.basename(safeAudioPath),
-              mime,
-              b64
-            };
-          }
+      const customSounds = { press: null, release: null, complete: null, review: null };
+      for (const slot of CUSTOM_SOUND_SLOTS) {
+        const rawFp = prefs && prefs.customSounds && prefs.customSounds[slot]
+          ? prefs.customSounds[slot]
+          : (slot === 'release' && prefs ? prefs.customAudioPath : '');
+        const safeFp = rawFp ? resolveSafeCustomSoundPath(rawFp) : null;
+        if (!safeFp) continue;
+        const ext = path.extname(safeFp).toLowerCase();
+        const mime = AUDIO_MIME_MAP[ext] || '';
+        const b64 = mime ? readBase64Asset(safeFp, 8 * 1024 * 1024) : '';
+        if (b64) {
+          customSounds[slot] = {
+            path: safeFp,
+            name: (prefs && prefs.customSoundNames && prefs.customSoundNames[slot]) || path.basename(safeFp),
+            mime,
+            b64
+          };
         }
       }
+      const customAudio = customSounds.release || customSounds.press || null;
 
-      return { frames, defaultFrames, sounds, customAudio };
+      return { frames, defaultFrames, builtinSkins, sounds, customAudio, customSounds };
     }
 
     function isPidAlive(pid) {
@@ -380,21 +782,60 @@
       }
     }
 
+    function validateLoopbackSidecarInfo(info) {
+      if (!info || typeof info !== 'object') return null;
+      const rawHost = (info.host === undefined || info.host === null) ? '127.0.0.1' : String(info.host).trim();
+      const host = rawHost.startsWith('[') && rawHost.endsWith(']') ? rawHost.slice(1, -1) : rawHost;
+      if (!LOOPBACK_HOSTS.has(host)) return null;
+      const port = info.port;
+      if (typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > 65535) return null;
+      if (info.pid !== undefined && info.pid !== null && !isPidAlive(info.pid)) return null;
+      return { ...info, host, port };
+    }
+
     function findSidecarServerInfo() {
+      const envPaths = getActiveRuntimePaths();
+      if (envPaths.isWsl) {
+        const wslCandidates = [
+          envPaths.runtimePtrPath,
+          path.join(envPaths.sidecarDataDir, 'gemini-neko-cockpit', 'neko-cockpit', 'data', 'server_info.json'),
+          path.join(envPaths.sidecarDataDir, 'ag-hub-ext-gemini-neko-cockpit', 'neko-cockpit', 'data', 'server_info.json')
+        ];
+        const ranked = [];
+        for (const p of wslCandidates) {
+          try {
+            if (!fs.existsSync(p)) continue;
+            const st = fs.statSync(p);
+            const validated = validateLoopbackSidecarInfo(readJsonSafe(p));
+            if (validated) {
+              ranked.push({
+                info: { ...validated, isWsl: true, wslDistro: envPaths.distro },
+                mtimeMs: st.mtimeMs || 0
+              });
+            }
+          } catch {}
+        }
+        if (ranked.length > 0) {
+          ranked.sort((a, b) => b.mtimeMs - a.mtimeMs);
+          return ranked[0].info;
+        }
+        const winBridge = validateLoopbackSidecarInfo(readJsonSafe(RUNTIME_PTR_PATH));
+        if (winBridge && winBridge.wslDistro === envPaths.distro) {
+          return { ...winBridge, isWsl: true };
+        }
+        return null;
+      }
+
       const candidates = [
         RUNTIME_PTR_PATH,
-        path.join(os.homedir(), '.gemini', 'antigravity', 'sidecar_data', 'gemini-neko-cockpit', 'neko-cockpit', 'data', 'server_info.json')
+        path.join(os.homedir(), '.gemini', 'antigravity', 'sidecar_data', 'gemini-neko-cockpit', 'neko-cockpit', 'data', 'server_info.json'),
+        path.join(os.homedir(), '.gemini', 'antigravity', 'sidecar_data', 'ag-hub-ext-gemini-neko-cockpit', 'neko-cockpit', 'data', 'server_info.json')
       ];
       for (const p of candidates) {
         const info = readJsonSafe(p);
-        if (!info || typeof info !== 'object') continue;
-        const rawHost = (info.host === undefined || info.host === null) ? '127.0.0.1' : String(info.host).trim();
-        const host = rawHost.startsWith('[') && rawHost.endsWith(']') ? rawHost.slice(1, -1) : rawHost;
-        if (!LOOPBACK_HOSTS.has(host)) continue;
-        const port = info.port;
-        if (typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > 65535) continue;
-        if (info.pid !== undefined && info.pid !== null && !isPidAlive(info.pid)) continue;
-        return { ...info, host, port };
+        if (!info || info.wslDistro) continue;
+        const validated = validateLoopbackSidecarInfo(info);
+        if (validated) return validated;
       }
       return null;
     }
@@ -468,18 +909,36 @@
     }
 
     // --- Direct fallback against Language Server + transcript.jsonl when sidecar isn't up yet ---
-    let cachedHub = { info: null, checkedAt: 0 };
+    let cachedHub = { info: null, checkedAt: 0, daemonDir: '' };
     function discoverLiveHubDaemon() {
+      try {
+        const lsMod = tryRequireDistMod('languageServer');
+        if (lsMod && typeof lsMod.getLsPort === 'function' && typeof lsMod.getLsCsrfToken === 'function') {
+          const port = Number(lsMod.getLsPort());
+          const csrfToken = String(lsMod.getLsCsrfToken() || '').trim();
+          if (port > 0 && csrfToken) {
+            return { httpPort: port, httpsPort: 0, csrfToken, pid: 0, source: 'main-process' };
+          }
+        }
+      } catch {}
+
+      const envPaths = getActiveRuntimePaths();
+      const daemonDir = envPaths.daemonDir;
       const now = Date.now();
-      if (cachedHub.info && now - cachedHub.checkedAt < 10000 && isPidAlive(cachedHub.info.pid)) {
+      if (
+        cachedHub.info &&
+        cachedHub.daemonDir === daemonDir &&
+        now - cachedHub.checkedAt < 10000 &&
+        (envPaths.isWsl || isPidAlive(cachedHub.info.pid))
+      ) {
         return cachedHub.info;
       }
       try {
-        if (!fs.existsSync(DAEMON_DIR)) return null;
-        const files = fs.readdirSync(DAEMON_DIR)
+        if (!fs.existsSync(daemonDir)) return null;
+        const files = fs.readdirSync(daemonDir)
           .filter((n) => n.startsWith('hub_') && n.endsWith('.json'))
           .map((n) => {
-            const fp = path.join(DAEMON_DIR, n);
+            const fp = path.join(daemonDir, n);
             try {
               const st = fs.statSync(fp);
               return { fp, mtimeMs: st.mtimeMs };
@@ -491,8 +950,8 @@
           .sort((a, b) => b.mtimeMs - a.mtimeMs);
         for (const f of files) {
           const info = readJsonSafe(f.fp);
-          if (info && info.csrfToken && (info.httpPort || info.httpsPort) && isPidAlive(info.pid)) {
-            cachedHub = { info, checkedAt: now };
+          if (info && info.csrfToken && (info.httpPort || info.httpsPort) && (envPaths.isWsl || isPidAlive(info.pid))) {
+            cachedHub = { info, checkedAt: now, daemonDir };
             return info;
           }
         }
@@ -544,25 +1003,44 @@
       return Number.isFinite(sec) && sec > 0 ? Math.round(sec * 1000) : 0;
     }
 
-    function parseFallbackTranscript(convId) {
-      const out = {
-        id: convId,
-        rounds: 0,
-        steps: 0,
-        inputTokens: 0,
-        cacheReadTokens: 0,
-        outputTokens: 0,
-        totalTokens: 0,
-        contextTokens: 0,
-        compactions: 0,
-        cacheHitPct: null,
-        tokPerSec: 0,
-        isThinking: false
-      };
+    const WEEKDAY_ZH = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+
+    function formatLocalDateKey(ms) {
+      const n = Number(ms);
+      if (!Number.isFinite(n) || n <= 0) return '';
+      const d = new Date(n);
+      if (Number.isNaN(d.getTime())) return '';
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    }
+
+    function getWeekdayZh(dateKey) {
+      if (!dateKey || typeof dateKey !== 'string') return '';
+      const parts = dateKey.split('-');
+      if (parts.length !== 3) return '';
+      const y = Number(parts[0]);
+      const m = Number(parts[1]);
+      const d = Number(parts[2]);
+      if (!y || !m || !d) return '';
+      return WEEKDAY_ZH[new Date(y, m - 1, d).getDay()] || '';
+    }
+
+    function calcCacheHitPct(inTok, cacheTok) {
+      const i = Number(inTok) || 0;
+      const c = Number(cacheTok) || 0;
+      const denom = i + c;
+      if (denom <= 0) return null;
+      const pct = (c / denom) * 100;
+      return pct >= 100 ? 100 : Math.round(pct * 10) / 10;
+    }
+
+    function parseTranscriptDailyUsage(tp, st) {
+      const dailyUsage = {};
+      let isSubagent = false;
       try {
-        const tp = path.join(BRAIN_DIR, convId, '.system_generated', 'logs', 'transcript.jsonl');
-        if (!fs.existsSync(tp)) return out;
-        const st = fs.statSync(tp);
+        // 64 KiB 分块流式读取，避免大型 transcript.jsonl 一次性读入内存
         const lines = (function* () {
           const fd = fs.openSync(tp, 'r');
           const buf = Buffer.allocUnsafe(65536);
@@ -583,49 +1061,599 @@
             fs.closeSync(fd);
           }
         })();
-        let lastStepType = '';
-        let lastStepStatus = '';
-        let lastHasTools = false;
-        let lastPlannerCreatedMs = 0;
-        let lastOut = 0;
+        let lastParsedStepIndex = -1;
+        let lastPlannerStepTok = null;
+        let lastPlannerStepDateKey = '';
+        let lastActiveMs = 0;
+        let promptCount = 0;
+        let isFirstLine = true;
+
+        const getBucket = (dk) => {
+          if (!dk) return null;
+          let b = dailyUsage[dk];
+          if (!b) {
+            b = { inTok: 0, cacheTok: 0, outTok: 0, rounds: 0, steps: 0, models: {} };
+            dailyUsage[dk] = b;
+          }
+          return b;
+        };
+
+        for (const ln of lines) {
+          const s = ln.trim();
+          if (!s) continue;
+          const hasUser = s.includes('"type":"USER_INPUT"');
+          const hasPlanner = s.includes('"type":"PLANNER_RESPONSE"');
+          const hasSystem = s.includes('"type":"SYSTEM_MESSAGE"');
+          if (!hasUser && !hasPlanner && !hasSystem && !isFirstLine) {
+            isFirstLine = false;
+            continue;
+          }
+          let obj;
+          try {
+            obj = JSON.parse(s);
+          } catch {
+            isFirstLine = false;
+            continue;
+          }
+          const stepIdx = typeof obj.step_index === 'number' ? obj.step_index : -1;
+          const isRepeatStep = stepIdx >= 0 && stepIdx === lastParsedStepIndex;
+          const createdMs = typeof obj.created_at === 'string' && obj.created_at ? (Date.parse(obj.created_at) || 0) : 0;
+          if (createdMs >= lastActiveMs) lastActiveMs = createdMs;
+          const type = obj.type || '';
+          const content = typeof obj.content === 'string' ? obj.content : '';
+
+          if (!isSubagent && promptCount === 0 && (type === 'SYSTEM_MESSAGE' || (isFirstLine && content.startsWith('The following is a <SYSTEM_MESSAGE>')))) {
+            if (SENDER_UUID_RE.test(content)) isSubagent = true;
+          }
+          isFirstLine = false;
+
+          if (type === 'USER_INPUT') {
+            let clean = content;
+            const reqMatch = /<USER_REQUEST>\s*([\s\S]*?)\s*<\/USER_REQUEST>/i.exec(clean);
+            if (reqMatch) clean = reqMatch[1];
+            clean = clean.trim();
+            if (clean && !clean.startsWith('[AGY Cockpit Smart Handoff]')) {
+              if (!isRepeatStep) {
+                if (stepIdx >= 0) lastParsedStepIndex = stepIdx;
+                promptCount += 1;
+                if (!isSubagent) {
+                  const uDay = formatLocalDateKey(createdMs || lastActiveMs || st.mtimeMs);
+                  const ub = getBucket(uDay);
+                  if (ub) ub.rounds += 1;
+                }
+              }
+            }
+            continue;
+          }
+
+          if (type === 'PLANNER_RESPONSE') {
+            const inTok = typeof obj.input_tokens === 'number' && obj.input_tokens > 0 ? obj.input_tokens : 0;
+            const cacheTok = typeof obj.cache_read_tokens === 'number' && obj.cache_read_tokens > 0 ? obj.cache_read_tokens : 0;
+            const outTok = typeof obj.output_tokens === 'number' && obj.output_tokens > 0 ? obj.output_tokens : 0;
+            const prevTok = (isRepeatStep && lastPlannerStepTok) ? lastPlannerStepTok : { inTok: 0, cacheTok: 0, outTok: 0 };
+            const effIn = inTok > 0 ? inTok : prevTok.inTok;
+            const effCache = cacheTok > 0 ? cacheTok : prevTok.cacheTok;
+            const effOut = outTok > 0 ? outTok : prevTok.outTok;
+            const deltaIn = effIn - prevTok.inTok;
+            const deltaCache = effCache - prevTok.cacheTok;
+            const deltaOut = effOut - prevTok.outTok;
+
+            const rawDateKey = formatLocalDateKey(createdMs || lastActiveMs || st.mtimeMs);
+            const hasPrev = Boolean(isRepeatStep && lastPlannerStepTok && (lastPlannerStepTok.inTok > 0 || lastPlannerStepTok.cacheTok > 0 || lastPlannerStepTok.outTok > 0));
+            const stepDateKey = (hasPrev && lastPlannerStepDateKey) ? lastPlannerStepDateKey : rawDateKey;
+            const db = getBucket(stepDateKey);
+            if (db && !isRepeatStep) db.steps += 1;
+            if (db && (deltaIn !== 0 || deltaCache !== 0 || deltaOut !== 0)) {
+              db.inTok = Math.max(0, (db.inTok || 0) + deltaIn);
+              db.cacheTok = Math.max(0, (db.cacheTok || 0) + deltaCache);
+              db.outTok = Math.max(0, (db.outTok || 0) + deltaOut);
+              const deltaTot = deltaIn + deltaCache + deltaOut;
+              const rawModel = typeof obj.model === 'string' && obj.model.trim() ? obj.model.trim() : '';
+              if (rawModel && deltaTot !== 0) {
+                db.models[rawModel] = Math.max(0, (db.models[rawModel] || 0) + deltaTot);
+              }
+            }
+            lastPlannerStepTok = { inTok: effIn, cacheTok: effCache, outTok: effOut };
+            lastPlannerStepDateKey = stepDateKey;
+            if (stepIdx >= 0) lastParsedStepIndex = stepIdx;
+          }
+        }
+      } catch {}
+      return { mtimeMs: st.mtimeMs, size: st.size, isSubagent, dailyUsage };
+    }
+
+    let dailyCacheState = { loaded: false, tzOffsetMin: new Date().getTimezoneOffset(), cachePath: '', entries: {}, lastScanAt: 0 };
+
+    function ensureDailyCacheLoaded(cachePath) {
+      const targetPath = cachePath || getActiveRuntimePaths().dailyCachePath;
+      const curTz = new Date().getTimezoneOffset();
+      if (dailyCacheState.loaded && dailyCacheState.tzOffsetMin === curTz && dailyCacheState.cachePath === targetPath) return;
+      dailyCacheState = { loaded: true, tzOffsetMin: curTz, cachePath: targetPath, entries: {}, lastScanAt: 0 };
+      const saved = readJsonSafe(targetPath);
+      if (saved && saved.version === 1 && saved.tzOffsetMin === curTz && saved.entries && typeof saved.entries === 'object') {
+        dailyCacheState.entries = saved.entries;
+      }
+    }
+
+    function saveDailyCacheToDisk(cachePath) {
+      const targetPath = cachePath || dailyCacheState.cachePath || getActiveRuntimePaths().dailyCachePath;
+      try {
+        fs.mkdirSync(path.dirname(targetPath), { recursive: true });
+        const tmp = `${targetPath}.tmp.${process.pid}.${Date.now()}`;
+        fs.writeFileSync(
+          tmp,
+          JSON.stringify({ version: 1, tzOffsetMin: dailyCacheState.tzOffsetMin, savedAt: Date.now(), entries: dailyCacheState.entries }),
+          'utf8'
+        );
+        try {
+          fs.renameSync(tmp, targetPath);
+        } catch {
+          fs.copyFileSync(tmp, targetPath);
+          fs.rmSync(tmp, { force: true });
+        }
+      } catch {}
+    }
+
+    async function getFallbackDailyTokens(reqDays = 14, forceRefresh = false) {
+      const nDays = Math.max(1, Math.min(366, Number(reqDays) || 14));
+      const envPaths = getActiveRuntimePaths();
+      const brainDir = envPaths.brainDir;
+      const cachePath = envPaths.dailyCachePath;
+      ensureDailyCacheLoaded(cachePath);
+      const now = Date.now();
+      let dirty = false;
+
+      if (forceRefresh || now - dailyCacheState.lastScanAt >= 2000) {
+        dailyCacheState.lastScanAt = now;
+        try {
+          if (fs.existsSync(brainDir)) {
+            const dirents = fs.readdirSync(brainDir, { withFileTypes: true });
+            const seen = new Set();
+            for (const d of dirents) {
+              if (!d.isDirectory() || d.name.startsWith('.')) continue;
+              const convId = d.name.toLowerCase();
+              if (!UUID_RE.test(convId)) continue;
+              seen.add(convId);
+              const tp = path.join(brainDir, convId, '.system_generated', 'logs', 'transcript.jsonl');
+              let st = null;
+              try {
+                if (fs.existsSync(tp)) st = fs.statSync(tp);
+              } catch {}
+              if (!st || !st.isFile()) continue;
+              const prev = dailyCacheState.entries[convId];
+              if (prev && prev.mtimeMs === st.mtimeMs && prev.size === st.size && prev.dailyUsage) {
+                continue;
+              }
+              dailyCacheState.entries[convId] = parseTranscriptDailyUsage(tp, st);
+              dirty = true;
+            }
+            for (const oldId of Object.keys(dailyCacheState.entries)) {
+              if (!seen.has(oldId)) {
+                delete dailyCacheState.entries[oldId];
+                dirty = true;
+              }
+            }
+          }
+        } catch {}
+        if (dirty) saveDailyCacheToDisk(cachePath);
+      }
+
+      const modelMap = await getFallbackModelLabelMap(false).catch(() => new Map());
+      const byDate = new Map();
+      const allTime = { totalTokens: 0, inputTokens: 0, cacheReadTokens: 0, outputTokens: 0, activeDates: new Set() };
+
+      const getAgg = (dateKey) => {
+        let agg = byDate.get(dateKey);
+        if (!agg) {
+          agg = {
+            date: dateKey,
+            inputTokens: 0,
+            cacheReadTokens: 0,
+            outputTokens: 0,
+            totalTokens: 0,
+            subagentTokens: 0,
+            conversations: 0,
+            subagentConversations: 0,
+            rounds: 0,
+            steps: 0,
+            models: new Map()
+          };
+          byDate.set(dateKey, agg);
+        }
+        return agg;
+      };
+
+      for (const item of Object.values(dailyCacheState.entries)) {
+        if (!item || !item.dailyUsage || typeof item.dailyUsage !== 'object') continue;
+        for (const [dateKey, b] of Object.entries(item.dailyUsage)) {
+          if (!b || !/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) continue;
+          const inTok = Number(b.inTok) || 0;
+          const cacheTok = Number(b.cacheTok) || 0;
+          const outTok = Number(b.outTok) || 0;
+          const totTok = inTok + cacheTok + outTok;
+          const rounds = Number(b.rounds) || 0;
+          const steps = Number(b.steps) || 0;
+          if (totTok <= 0 && rounds <= 0 && steps <= 0) continue;
+
+          const agg = getAgg(dateKey);
+          agg.inputTokens += inTok;
+          agg.cacheReadTokens += cacheTok;
+          agg.outputTokens += outTok;
+          agg.totalTokens += totTok;
+          agg.steps += steps;
+
+          if (item.isSubagent) {
+            agg.subagentTokens += totTok;
+            if (totTok > 0) agg.subagentConversations += 1;
+          } else {
+            agg.rounds += rounds;
+            if (totTok > 0 || rounds > 0) agg.conversations += 1;
+          }
+
+          if (b.models && typeof b.models === 'object') {
+            for (const [mKey, mTok] of Object.entries(b.models)) {
+              const val = Number(mTok) || 0;
+              if (!mKey || val <= 0) continue;
+              const lbl = modelMap.get(mKey) || modelMap.get(mKey.toLowerCase()) || mKey;
+              agg.models.set(lbl, (agg.models.get(lbl) || 0) + val);
+            }
+          }
+
+          allTime.inputTokens += inTok;
+          allTime.cacheReadTokens += cacheTok;
+          allTime.outputTokens += outTok;
+          allTime.totalTokens += totTok;
+          if (totTok > 0) allTime.activeDates.add(dateKey);
+        }
+      }
+
+      const nowDate = new Date();
+      const days = [];
+      let rangeInput = 0;
+      let rangeCache = 0;
+      let rangeOutput = 0;
+      let rangeTotal = 0;
+      let rangeActiveDays = 0;
+      let peakDate = '';
+      let peakTokens = 0;
+
+      for (let i = 0; i < nDays; i++) {
+        const dt = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate() - i);
+        const dateKey = formatLocalDateKey(dt.getTime());
+        const agg = byDate.get(dateKey);
+        const inTok = agg ? agg.inputTokens : 0;
+        const cacheTok = agg ? agg.cacheReadTokens : 0;
+        const outTok = agg ? agg.outputTokens : 0;
+        const totTok = agg ? agg.totalTokens : 0;
+        const modelsList = agg
+          ? [...agg.models.entries()]
+              .map(([model, tokens]) => ({ model, tokens }))
+              .sort((a, b) => b.tokens - a.tokens)
+              .slice(0, 6)
+          : [];
+        days.push({
+          date: dateKey,
+          shortDate: dateKey.slice(5),
+          weekday: getWeekdayZh(dateKey),
+          isToday: i === 0,
+          isYesterday: i === 1,
+          totalTokens: totTok,
+          inputTokens: inTok,
+          cacheReadTokens: cacheTok,
+          outputTokens: outTok,
+          subagentTokens: agg ? agg.subagentTokens : 0,
+          cacheHitPct: calcCacheHitPct(inTok, cacheTok),
+          conversations: agg ? agg.conversations : 0,
+          subagentConversations: agg ? agg.subagentConversations : 0,
+          rounds: agg ? agg.rounds : 0,
+          steps: agg ? agg.steps : 0,
+          topModel: modelsList.length > 0 ? modelsList[0].model : '',
+          models: modelsList
+        });
+
+        rangeInput += inTok;
+        rangeCache += cacheTok;
+        rangeOutput += outTok;
+        rangeTotal += totTok;
+        if (totTok > 0) rangeActiveDays += 1;
+        if (totTok > peakTokens) {
+          peakTokens = totTok;
+          peakDate = dateKey;
+        }
+      }
+
+      const today = days[0] || null;
+      const yesterday = days[1] || null;
+      let fallbackYesterday = null;
+      if (!yesterday) {
+        const yDt = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate() - 1);
+        const yKey = formatLocalDateKey(yDt.getTime());
+        const yAgg = byDate.get(yKey);
+        if (yAgg) {
+          const yModels = [...yAgg.models.entries()]
+            .map(([model, tokens]) => ({ model, tokens }))
+            .sort((a, b) => b.tokens - a.tokens)
+            .slice(0, 6);
+          fallbackYesterday = {
+            date: yKey,
+            shortDate: yKey.slice(5),
+            weekday: getWeekdayZh(yKey),
+            isToday: false,
+            isYesterday: true,
+            totalTokens: yAgg.totalTokens,
+            inputTokens: yAgg.inputTokens,
+            cacheReadTokens: yAgg.cacheReadTokens,
+            outputTokens: yAgg.outputTokens,
+            subagentTokens: yAgg.subagentTokens,
+            cacheHitPct: calcCacheHitPct(yAgg.inputTokens, yAgg.cacheReadTokens),
+            conversations: yAgg.conversations,
+            subagentConversations: yAgg.subagentConversations,
+            rounds: yAgg.rounds,
+            steps: yAgg.steps,
+            topModel: yModels.length > 0 ? yModels[0].model : '',
+            models: yModels
+          };
+        }
+      }
+
+      return {
+        ok: true,
+        ts: now,
+        fallback: true,
+        tzOffsetMin: nowDate.getTimezoneOffset(),
+        daysCount: nDays,
+        today,
+        yesterday: yesterday || fallbackYesterday,
+        rangeSummary: {
+          days: nDays,
+          totalTokens: rangeTotal,
+          inputTokens: rangeInput,
+          cacheReadTokens: rangeCache,
+          outputTokens: rangeOutput,
+          cacheHitPct: calcCacheHitPct(rangeInput, rangeCache),
+          activeDays: rangeActiveDays,
+          avgPerDay: Math.round(rangeTotal / nDays),
+          avgPerActiveDay: rangeActiveDays > 0 ? Math.round(rangeTotal / rangeActiveDays) : 0,
+          peakDate,
+          peakTokens
+        },
+        allTimeSummary: {
+          totalTokens: allTime.totalTokens,
+          inputTokens: allTime.inputTokens,
+          cacheReadTokens: allTime.cacheReadTokens,
+          outputTokens: allTime.outputTokens,
+          cacheHitPct: calcCacheHitPct(allTime.inputTokens, allTime.cacheReadTokens),
+          activeDays: allTime.activeDates.size
+        },
+        days
+      };
+    }
+
+    function scaleTokenBreakdown(rawBreakdown, realInputTokens, realTotalTokens) {
+      if (!rawBreakdown || !Array.isArray(rawBreakdown.groups) || rawBreakdown.groups.length === 0) {
+        return rawBreakdown || null;
+      }
+      const estSum = rawBreakdown.groups.reduce((acc, g) => acc + (Number(g && g.numTokens) || 0), 0);
+      const estTotal = (Number(rawBreakdown.totalTokens) > 0 ? Number(rawBreakdown.totalTokens) : estSum) || 0;
+      const targetTotal = Number(realTotalTokens) > 0 ? Math.round(Number(realTotalTokens)) : 0;
+      const targetInput = Number(realInputTokens) > 0 ? Math.round(Number(realInputTokens)) : targetTotal;
+      if (!(targetTotal > 0) || !(estTotal > 0)) {
+        return rawBreakdown;
+      }
+
+      const chatIdx = rawBreakdown.groups.findIndex((g) => (
+        g && (g.type === 'TOKEN_TYPE_CHAT_MESSAGES' || /^chat\s*messages?$/i.test(String(g.name || '').trim()))
+      ));
+
+      let scaledGroups;
+      if (chatIdx >= 0) {
+        let nonChatScale = targetInput / estTotal;
+        const rawNonChat = rawBreakdown.groups.map((g, idx) => (
+          idx === chatIdx ? 0 : Math.max(0, Number(g && g.numTokens) || 0)
+        ));
+        let scaledNonChat = rawNonChat.map((n, idx) => (idx === chatIdx ? 0 : Math.round(n * nonChatScale)));
+        let nonChatSum = scaledNonChat.reduce((acc, n) => acc + n, 0);
+        if (nonChatSum > targetTotal && nonChatSum > 0) {
+          nonChatScale *= targetTotal / nonChatSum;
+          scaledNonChat = rawNonChat.map((n, idx) => (idx === chatIdx ? 0 : Math.round(n * nonChatScale)));
+          nonChatSum = scaledNonChat.reduce((acc, n) => acc + n, 0);
+        }
+        const chatTokens = Math.max(0, targetTotal - nonChatSum);
+        scaledGroups = rawBreakdown.groups.map((g, idx) => {
+          const rawChildren = Array.isArray(g && g.children) ? g.children : [];
+          if (idx === chatIdx) {
+            const rawChatNum = Number(g && g.numTokens) || 0;
+            const chatChildScale = rawChatNum > 0 ? (chatTokens / rawChatNum) : 0;
+            return {
+              ...g,
+              numTokens: chatTokens,
+              children: rawChildren.map((c) => ({ ...c, numTokens: Math.round((Number(c && c.numTokens) || 0) * chatChildScale) }))
+            };
+          }
+          return {
+            ...g,
+            numTokens: scaledNonChat[idx],
+            children: rawChildren.map((c) => ({ ...c, numTokens: Math.round((Number(c && c.numTokens) || 0) * nonChatScale) }))
+          };
+        });
+      } else {
+        const allScale = targetTotal / estTotal;
+        scaledGroups = rawBreakdown.groups.map((g) => {
+          const rawChildren = Array.isArray(g && g.children) ? g.children : [];
+          return {
+            ...g,
+            numTokens: Math.round((Number(g && g.numTokens) || 0) * allScale),
+            children: rawChildren.map((c) => ({ ...c, numTokens: Math.round((Number(c && c.numTokens) || 0) * allScale) }))
+          };
+        });
+      }
+
+      return {
+        ...rawBreakdown,
+        totalTokens: targetTotal,
+        estimatedTotalTokens: estTotal,
+        scaled: true,
+        groups: scaledGroups
+      };
+    }
+
+    function parseFallbackTranscript(convId) {
+      const out = {
+        id: convId,
+        rounds: 0,
+        steps: 0,
+        inputTokens: 0,
+        cacheReadTokens: 0,
+        outputTokens: 0,
+        totalTokens: 0,
+        activeInputTokens: 0,
+        activeCacheReadTokens: 0,
+        lastStepInputTokens: 0,
+        lastStepCacheReadTokens: 0,
+        afterCheckpointHasPlanner: false,
+        contextTokens: 0,
+        contextInputTokens: 0,
+        compactions: 0,
+        cacheHitPct: null,
+        activeCacheHitPct: null,
+        latestCacheHitPct: null,
+        cumulativeCacheHitPct: null,
+        tokPerSec: 0,
+        isThinking: false
+      };
+      try {
+        const brainDir = getActiveRuntimePaths().brainDir;
+        const tp = path.join(brainDir, convId, '.system_generated', 'logs', 'transcript.jsonl');
+        if (!fs.existsSync(tp)) return out;
+        const st = fs.statSync(tp);
+        // 64 KiB 分块流式读取，避免大型 transcript.jsonl 一次性读入内存
+        const lines = (function* () {
+          const fd = fs.openSync(tp, 'r');
+          const buf = Buffer.allocUnsafe(65536);
+          let carry = Buffer.alloc(0), n;
+          try {
+            while ((n = fs.readSync(fd, buf, 0, buf.length, null)) > 0) {
+              const chunk = buf.subarray(0, n);
+              const data = carry.length ? Buffer.concat([carry, chunk]) : chunk;
+              let start = 0, idx;
+              while ((idx = data.indexOf(0x0a, start)) !== -1) {
+                yield data.subarray(start, idx).toString('utf8');
+                start = idx + 1;
+              }
+              carry = Buffer.from(data.subarray(start));
+            }
+            if (carry.length) yield carry.toString('utf8');
+          } finally {
+            fs.closeSync(fd);
+          }
+        })();
+        const stepsByIdx = new Map();
+        const unindexedSteps = [];
         for (const ln of lines) {
           const s = ln.trim();
           if (!s) continue;
           try {
             const obj = JSON.parse(s);
-            if (typeof obj.step_index === 'number' && obj.step_index + 1 > out.steps) {
-              out.steps = obj.step_index + 1;
-            }
-            const t = obj.type || '';
-            lastStepType = t;
-            lastStepStatus = obj.status || '';
-            lastHasTools = Array.isArray(obj.tool_calls) && obj.tool_calls.length > 0;
-            if (t === 'USER_INPUT') out.rounds += 1;
-            else if (t === 'CHECKPOINT') out.compactions += 1;
-            else if (t === 'PLANNER_RESPONSE') {
-              const i = Number(obj.input_tokens) || 0;
-              const c = Number(obj.cache_read_tokens) || 0;
-              const o = Number(obj.output_tokens) || 0;
-              out.inputTokens += i;
-              out.cacheReadTokens += c;
-              out.outputTokens += o;
-              if (i + c > 0) out.contextTokens = i + c;
-              if (obj.created_at) {
-                const ms = Date.parse(obj.created_at);
-                if (ms > 0) lastPlannerCreatedMs = ms;
+            if (!obj || typeof obj !== 'object') continue;
+            if (typeof obj.step_index === 'number') {
+              const prev = stepsByIdx.get(obj.step_index);
+              if (prev) {
+                stepsByIdx.set(obj.step_index, {
+                  ...prev,
+                  ...obj,
+                  content: (typeof obj.content === 'string' && obj.content.length > 0) ? obj.content : (prev.content || ''),
+                  tool_calls: (Array.isArray(obj.tool_calls) && obj.tool_calls.length > 0) ? obj.tool_calls : (prev.tool_calls || []),
+                  input_tokens: (Number(obj.input_tokens) > 0) ? Number(obj.input_tokens) : (Number(prev.input_tokens) || 0),
+                  cache_read_tokens: (Number(obj.cache_read_tokens) > 0) ? Number(obj.cache_read_tokens) : (Number(prev.cache_read_tokens) || 0),
+                  output_tokens: (Number(obj.output_tokens) > 0) ? Number(obj.output_tokens) : (Number(prev.output_tokens) || 0)
+                });
+              } else {
+                stepsByIdx.set(obj.step_index, obj);
               }
-              if (o > 0) lastOut = o;
+            } else {
+              unindexedSteps.push(obj);
             }
           } catch {}
         }
-        out.totalTokens = out.inputTokens + out.cacheReadTokens + out.outputTokens;
-        const denom = out.inputTokens + out.cacheReadTokens;
-        out.cacheHitPct = denom > 0 ? Math.min(100, Math.round((out.cacheReadTokens / denom) * 1000) / 10) : null;
-        if (out.rounds === 0 && out.steps > 0) out.rounds = 1;
-        if (lastOut > 0 && lastPlannerCreatedMs > 0) {
-          const dt = Math.max(0.5, (st.mtimeMs - lastPlannerCreatedMs) / 1000);
-          if (dt <= 120) out.tokPerSec = Math.round((lastOut / dt) * 10) / 10;
+        const steps = [
+          ...[...stepsByIdx.entries()].sort((a, b) => a[0] - b[0]).map((e) => e[1]),
+          ...unindexedSteps
+        ];
+        let lastCheckpointIdx = -1;
+        for (let idx = 0; idx < steps.length; idx++) {
+          if (steps[idx].type === 'CHECKPOINT') lastCheckpointIdx = idx;
         }
+        let lastStepType = '';
+        let lastStepStatus = '';
+        let lastHasTools = false;
+        let baseContextTokens = 0;
+        let firstPrompt = '';
+        for (let idx = 0; idx < steps.length; idx++) {
+          const obj = steps[idx];
+          const isActive = idx > lastCheckpointIdx;
+          const stepIdx = typeof obj.step_index === 'number' ? obj.step_index : -1;
+          if (stepIdx >= 0 && stepIdx + 1 > out.steps) out.steps = stepIdx + 1;
+          const t = obj.type || '';
+          lastStepType = t;
+          lastStepStatus = obj.status || '';
+          lastHasTools = Array.isArray(obj.tool_calls) && obj.tool_calls.length > 0;
+          if (t === 'USER_INPUT') {
+            out.rounds += 1;
+            if (!firstPrompt && typeof obj.content === 'string' && obj.content.trim()) {
+              firstPrompt = obj.content.trim();
+            }
+          } else if (t === 'CHECKPOINT') {
+            out.compactions += 1;
+            const content = typeof obj.content === 'string' ? obj.content : '';
+            const truncMatch = /<truncated\s+(\d+)\s+bytes>/i.exec(content);
+            const extraBytes = truncMatch ? (parseInt(truncMatch[1], 10) || 0) : 0;
+            const summaryTokens = Math.max(500, Math.round((content.length + extraBytes) / 4));
+            const baseTok = baseContextTokens > 0 ? baseContextTokens : 21000;
+            const estimatedPostCompact = baseTok + summaryTokens;
+            out.contextTokens = out.contextTokens > 0
+              ? Math.min(out.contextTokens, estimatedPostCompact)
+              : estimatedPostCompact;
+            out.contextInputTokens = out.contextTokens;
+          } else if (t === 'PLANNER_RESPONSE') {
+            const i = Number(obj.input_tokens) > 0 ? Number(obj.input_tokens) : 0;
+            const c = Number(obj.cache_read_tokens) > 0 ? Number(obj.cache_read_tokens) : 0;
+            const o = Number(obj.output_tokens) > 0 ? Number(obj.output_tokens) : 0;
+            out.inputTokens += i;
+            out.cacheReadTokens += c;
+            out.outputTokens += o;
+            const inTot = i + c;
+            const ctxTot = inTot + o;
+            if (isActive) {
+              out.activeInputTokens += i;
+              out.activeCacheReadTokens += c;
+            }
+            if (ctxTot > 0) {
+              if (!baseContextTokens && inTot > 0) {
+                const firstPromptTok = firstPrompt ? Math.round(firstPrompt.length / 4) : 0;
+                baseContextTokens = Math.max(4000, inTot - firstPromptTok);
+              }
+              if (isActive) {
+                out.contextInputTokens = inTot;
+                out.contextTokens = ctxTot;
+                out.lastStepInputTokens = i;
+                out.lastStepCacheReadTokens = c;
+                if (inTot > 0) out.afterCheckpointHasPlanner = true;
+              }
+            }
+          }
+        }
+        out.totalTokens = out.inputTokens + out.cacheReadTokens + out.outputTokens;
+        const calcHit = (inT, cT) => {
+          const d = inT + cT;
+          return d > 0 ? Math.min(100, Math.round((cT / d) * 1000) / 10) : null;
+        };
+        out.cumulativeCacheHitPct = calcHit(out.inputTokens, out.cacheReadTokens);
+        out.activeCacheHitPct = calcHit(out.activeInputTokens, out.activeCacheReadTokens);
+        out.latestCacheHitPct = calcHit(out.lastStepInputTokens, out.lastStepCacheReadTokens);
+        out.cacheHitPct = out.activeCacheHitPct !== null
+          ? out.activeCacheHitPct
+          : (out.latestCacheHitPct !== null ? out.latestCacheHitPct : out.cumulativeCacheHitPct);
+        if (out.rounds === 0 && out.steps > 0) out.rounds = 1;
         out.isThinking =
           Date.now() - st.mtimeMs < 180000 &&
           (lastStepStatus === 'RUNNING' ||
@@ -637,17 +1665,315 @@
     }
 
     let fallbackQuotaCache = { data: null, fetchedAt: 0 };
-    let fallbackPlanCache = { data: null, fetchedAt: 0 };
+    let fallbackPlanCache = { data: null, fetchedAt: 0, lastOkAt: 0 };
+    let fallbackLastQuotaSig = '';
+
+    function readAccountQuotasMap() {
+      try {
+        if (!fs.existsSync(ACCOUNT_QUOTAS_PATH)) return {};
+        const raw = JSON.parse(fs.readFileSync(ACCOUNT_QUOTAS_PATH, 'utf8'));
+        if (raw && raw.version === 1 && raw.accounts && typeof raw.accounts === 'object' && !Array.isArray(raw.accounts)) {
+          return raw.accounts;
+        }
+      } catch {}
+      return {};
+    }
+
+    function writeAccountQuotasMap(map) {
+      try {
+        fs.mkdirSync(path.dirname(ACCOUNT_QUOTAS_PATH), { recursive: true });
+        const tmp = `${ACCOUNT_QUOTAS_PATH}.${process.pid}.${Date.now()}.tmp`;
+        fs.writeFileSync(tmp, JSON.stringify({ version: 1, accounts: map || {} }, null, 2), 'utf8');
+        fs.renameSync(tmp, ACCOUNT_QUOTAS_PATH);
+      } catch {}
+    }
+
+    function listAccountQuotas() {
+      return Object.values(readAccountQuotasMap())
+        .filter((a) => a && typeof a.email === 'string' && a.email.trim())
+        .sort((a, b) => (Number(b.updatedAtMs) || 0) - (Number(a.updatedAtMs) || 0))
+        .slice(0, MAX_REMEMBERED_ACCOUNTS);
+    }
+
+    function computeFallbackQuotaSig(quota) {
+      const groups = Array.isArray(quota && quota.groups) ? quota.groups : [];
+      if (groups.length === 0) return '';
+      return groups.map((g) => {
+        const bStr = (Array.isArray(g && g.buckets) ? g.buckets : [])
+          .map((b) => `${b.windowKind || b.windowLabel || ''}:${typeof b.remainingPct === 'number' ? b.remainingPct : ''}:${Number(b.resetMs || b.resetAtMs) || 0}`)
+          .join(',');
+        return `${g.key || ''}|${g.label || ''}|${bStr}`;
+      }).join(';');
+    }
+
+    function recordAccountQuotaSnapshot(planInfo, quota) {
+      const email = String((planInfo && planInfo.email) || '').trim().toLowerCase();
+      if (!email || !quota || !Array.isArray(quota.groups) || quota.groups.length === 0) return;
+      const map = { ...readAccountQuotasMap() };
+      map[email] = {
+        email,
+        userName: String((planInfo && planInfo.userName) || '').trim(),
+        planName: String((planInfo && planInfo.planName) || '').trim(),
+        updatedAtMs: Date.now(),
+        groups: quota.groups.map((g) => ({
+          key: String((g && g.key) || ''),
+          label: String((g && g.label) || 'Quota'),
+          buckets: (Array.isArray(g && g.buckets) ? g.buckets : []).map((b) => ({
+            windowKind: String((b && b.windowKind) || ''),
+            windowLabel: String((b && b.windowLabel) || ''),
+            remainingPct: typeof b.remainingPct === 'number' ? b.remainingPct : null,
+            usedPct: typeof b.usedPct === 'number' ? b.usedPct : null,
+            resetMs: Number(b.resetMs || b.resetAtMs) || 0
+          }))
+        }))
+      };
+      const sorted = Object.values(map)
+        .filter((a) => a && typeof a.email === 'string' && a.email.trim())
+        .sort((a, b) => (Number(b.updatedAtMs) || 0) - (Number(a.updatedAtMs) || 0))
+        .slice(0, MAX_REMEMBERED_ACCOUNTS);
+      const pruned = {};
+      for (const item of sorted) pruned[item.email] = item;
+      writeAccountQuotasMap(pruned);
+    }
+
+    function forgetAccountQuotaLocal(email) {
+      const key = String(email || '').trim().toLowerCase();
+      if (!key) return listAccountQuotas();
+      const map = { ...readAccountQuotasMap() };
+      if (Object.prototype.hasOwnProperty.call(map, key)) {
+        delete map[key];
+        writeAccountQuotasMap(map);
+      }
+      return listAccountQuotas();
+    }
+    let fallbackModelMapCache = { map: new Map(), fetchedAt: 0 };
     const fallbackMetaCache = new Map();
+
+    async function getFallbackModelLabelMap(forceRefresh = false) {
+      const now = Date.now();
+      if (!forceRefresh && fallbackModelMapCache.map.size > 0 && now - fallbackModelMapCache.fetchedAt < 300000) {
+        return fallbackModelMapCache.map;
+      }
+      try {
+        const mcRes = await callLsFallback('GetCascadeModelConfigData', {});
+        const configs = mcRes && Array.isArray(mcRes.clientModelConfigs) ? mcRes.clientModelConfigs : [];
+        if (configs.length > 0) {
+          const nextMap = new Map();
+          for (const cfg of configs) {
+            if (!cfg || !cfg.label) continue;
+            const label = String(cfg.label).trim();
+            const mId = cfg.modelOrAlias && (cfg.modelOrAlias.model || cfg.modelOrAlias.alias);
+            if (mId) nextMap.set(String(mId).trim(), label);
+            const slug = label.toLowerCase().replace(/\s*\([^)]*\)\s*/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+            if (slug && !nextMap.has(slug)) nextMap.set(slug, label);
+          }
+          fallbackModelMapCache = { map: nextMap, fetchedAt: now };
+        }
+      } catch {}
+      return fallbackModelMapCache.map;
+    }
+
+    // --- Project registry & live multi-project waitingSteps scanner ---
+    let cachedProjectsRegistry = new Map();
+    let cachedProjectsScan = { dirMtimeMs: -1, checkedAt: 0, projectsDir: '' };
+    let cachedWaitingScan = { fetchedAt: 0, summaries: null, waitingProjects: [] };
+
+    function extractLabelFromWorkspaceUri(uri) {
+      if (!uri || typeof uri !== 'string') return '';
+      let p = uri.trim();
+      if (!p) return '';
+      try {
+        if (/^file:\/\//i.test(p)) {
+          const u = new URL(p);
+          p = decodeURIComponent(u.pathname || '');
+          if (/^\/[a-zA-Z]:/.test(p)) p = p.slice(1);
+        } else {
+          p = decodeURIComponent(p);
+        }
+      } catch {}
+      p = p.replace(/[\\/]+$/, '');
+      if (!p) return '';
+      const base = path.basename(p);
+      return base || p;
+    }
+
+    function loadProjectsRegistry() {
+      const projectsDir = getActiveRuntimePaths().projectsDir;
+      const now = Date.now();
+      if (cachedProjectsScan.projectsDir === projectsDir && now - cachedProjectsScan.checkedAt < 2000 && cachedProjectsRegistry.size > 0) {
+        return cachedProjectsRegistry;
+      }
+      if (cachedProjectsScan.projectsDir !== projectsDir) {
+        cachedProjectsScan = { dirMtimeMs: -1, checkedAt: 0, projectsDir };
+        cachedProjectsRegistry = new Map();
+      }
+      cachedProjectsScan.checkedAt = now;
+      try {
+        if (!fs.existsSync(projectsDir)) return cachedProjectsRegistry;
+        const dirStat = fs.statSync(projectsDir);
+        if (dirStat.mtimeMs === cachedProjectsScan.dirMtimeMs && cachedProjectsRegistry.size > 0) {
+          return cachedProjectsRegistry;
+        }
+        cachedProjectsScan.dirMtimeMs = dirStat.mtimeMs;
+        const next = new Map();
+        const files = fs.readdirSync(projectsDir);
+        for (const f of files) {
+          if (!f.toLowerCase().endsWith('.json')) continue;
+          const projId = f.slice(0, -5).toLowerCase();
+          if (!UUID_RE.test(projId)) continue;
+          const raw = readJsonSafe(path.join(projectsDir, f));
+          if (!raw || typeof raw !== 'object') continue;
+          let fallbackLabel = '';
+          const resources = raw.projectResources && Array.isArray(raw.projectResources.resources)
+            ? raw.projectResources.resources
+            : [];
+          for (const r of resources) {
+            if (!r || typeof r !== 'object') continue;
+            fallbackLabel = extractLabelFromWorkspaceUri(r.folderUri || (r.gitFolder && r.gitFolder.folderUri) || '');
+            if (fallbackLabel) break;
+          }
+          const name = (typeof raw.name === 'string' && raw.name.trim()) || fallbackLabel || '';
+          next.set(projId, { id: projId, name });
+        }
+        cachedProjectsRegistry = next;
+      } catch {}
+      return cachedProjectsRegistry;
+    }
+
+    function collectTrajectoryWorkspaceUris(summary) {
+      const uris = [];
+      if (!summary || typeof summary !== 'object') return uris;
+      if (Array.isArray(summary.workspaces)) {
+        for (const w of summary.workspaces) {
+          if (w && typeof w.workspaceFolderAbsoluteUri === 'string') uris.push(w.workspaceFolderAbsoluteUri);
+        }
+      }
+      const tm = summary.trajectoryMetadata;
+      if (tm && typeof tm === 'object') {
+        if (Array.isArray(tm.workspaceUris)) {
+          for (const u of tm.workspaceUris) {
+            if (typeof u === 'string') uris.push(u);
+          }
+        }
+        if (Array.isArray(tm.workspaces)) {
+          for (const w of tm.workspaces) {
+            if (w && typeof w.workspaceFolderAbsoluteUri === 'string') uris.push(w.workspaceFolderAbsoluteUri);
+          }
+        }
+      }
+      return uris;
+    }
+
+    function resolveProjectName(projectId, workspaceUris, fallbackTitle) {
+      const cleanProj = typeof projectId === 'string' ? projectId.trim().toLowerCase() : '';
+      if (cleanProj) {
+        const reg = loadProjectsRegistry();
+        const hit = reg.get(cleanProj);
+        if (hit && hit.name) return hit.name;
+      }
+      if (Array.isArray(workspaceUris)) {
+        for (const u of workspaceUris) {
+          const lbl = extractLabelFromWorkspaceUri(u);
+          if (lbl) return lbl;
+        }
+      }
+      const fb = typeof fallbackTitle === 'string' ? fallbackTitle.trim() : '';
+      return fb || '当前项目';
+    }
+
+    function classifyWaitingStep(ws) {
+      const stepObj = (ws && ws.step && typeof ws.step === 'object') ? ws.step : {};
+      if (stepObj.case === 'askQuestion' || stepObj.askQuestion) {
+        return { kind: 'question', label: '提问等待主人回答' };
+      }
+      if (stepObj.case === 'runCommand' || stepObj.runCommand) {
+        return { kind: 'command', label: '终端命令待确认' };
+      }
+      if (stepObj.case === 'openBrowserUrl' || stepObj.openBrowserUrl) {
+        return { kind: 'browser', label: '打开网页待确认' };
+      }
+      const ri =
+        stepObj.requestedInteraction ||
+        (stepObj.value && stepObj.value.requestedInteraction) ||
+        (ws && ws.requestedInteraction);
+      const inter = (ri && ri.interaction) || ri;
+      if (inter && (inter.case === 'permission' || inter.permission)) {
+        return { kind: 'permission', label: '权限请求待确认' };
+      }
+      if (ri || stepObj.case === 'requestedInteraction') {
+        return { kind: 'review', label: '审查需求待确认' };
+      }
+      return { kind: 'review', label: '审查需求待确认' };
+    }
+
+    async function fetchLiveWaitingProjects(forceRefresh = false) {
+      const now = Date.now();
+      if (!forceRefresh && cachedWaitingScan.summaries && now - cachedWaitingScan.fetchedAt < 1200) {
+        return { summaries: cachedWaitingScan.summaries, waitingProjects: cachedWaitingScan.waitingProjects };
+      }
+      const trajRes = await callLsFallback('GetAllCascadeTrajectories', { excludeSubtrajectories: true });
+      const summaries = trajRes && trajRes.trajectorySummaries && typeof trajRes.trajectorySummaries === 'object'
+        ? trajRes.trajectorySummaries
+        : null;
+      if (!summaries) {
+        return { summaries: cachedWaitingScan.summaries || null, waitingProjects: [] };
+      }
+
+      const waitingProjects = [];
+      for (const [rawId, summary] of Object.entries(summaries)) {
+        const cleanId = String(rawId || '').trim().toLowerCase();
+        if (!UUID_RE.test(cleanId) || !summary || typeof summary !== 'object') continue;
+        if (summary.killed || summary.latestExecutorTerminationReason === 'EXECUTOR_TERMINATION_REASON_USER_CANCELED') {
+          continue;
+        }
+        const st = String(summary.status || '');
+        const activeStatus =
+          st === 'CASCADE_RUN_STATUS_RUNNING' ||
+          st === 'CASCADE_RUN_STATUS_BUSY' ||
+          Boolean(summary.hasActiveChildren);
+        if (!activeStatus || !Array.isArray(summary.waitingSteps) || summary.waitingSteps.length === 0) {
+          continue;
+        }
+        const ws0 = summary.waitingSteps[0] || {};
+        const stepIndex = Number.isFinite(Number(ws0.stepIndex)) ? Number(ws0.stepIndex) : 0;
+        const { kind, label } = classifyWaitingStep(ws0);
+        const tm = summary.trajectoryMetadata && typeof summary.trajectoryMetadata === 'object'
+          ? summary.trajectoryMetadata
+          : {};
+        const projectId = typeof tm.projectId === 'string' && UUID_RE.test(tm.projectId.trim())
+          ? tm.projectId.trim().toLowerCase()
+          : '';
+        const wsUris = collectTrajectoryWorkspaceUris(summary);
+        const convTitle = (
+          (summary.annotations && typeof summary.annotations.title === 'string' && summary.annotations.title.trim()) ||
+          (typeof summary.summary === 'string' && summary.summary.trim()) ||
+          ''
+        );
+        const projectName = resolveProjectName(projectId, wsUris, convTitle);
+        const updatedAtMs = summary.lastModifiedTime ? (Date.parse(summary.lastModifiedTime) || now) : now;
+        waitingProjects.push({
+          key: `${cleanId}:${stepIndex}`,
+          convId: cleanId,
+          projectId,
+          projectName,
+          convTitle,
+          kind,
+          label,
+          stepIndex,
+          updatedAtMs
+        });
+      }
+      waitingProjects.sort((a, b) => (b.updatedAtMs || 0) - (a.updatedAtMs || 0));
+      cachedWaitingScan = { fetchedAt: now, summaries, waitingProjects };
+      return { summaries, waitingProjects };
+    }
 
     async function getFallbackSummary(reqConvId, forceRefresh) {
       const now = Date.now();
       const convId = (reqConvId && UUID_RE.test(String(reqConvId).trim())) ? String(reqConvId).trim().toLowerCase() : '';
-      let summaries = {};
-      if (convId) {
-        const trajRes = await callLsFallback('GetAllCascadeTrajectories', { excludeSubtrajectories: true });
-        summaries = trajRes && trajRes.trajectorySummaries ? trajRes.trajectorySummaries : {};
-      }
+      const liveScan = await fetchLiveWaitingProjects(Boolean(forceRefresh));
+      const summaries = liveScan.summaries || {};
+      const waitingProjects = Array.isArray(liveScan.waitingProjects) ? liveScan.waitingProjects : [];
 
       if (forceRefresh || now - fallbackQuotaCache.fetchedAt > 20000 || !fallbackQuotaCache.data) {
         const qRes = await callLsFallback('RetrieveUserQuotaSummary', { metadata: { ideName: 'antigravity', extensionName: 'antigravity', locale: 'en' } });
@@ -679,7 +2005,15 @@
         }
       }
 
-      if (forceRefresh || now - fallbackPlanCache.fetchedAt > 120000 || !fallbackPlanCache.data) {
+      const nextQuotaSig = computeFallbackQuotaSig(fallbackQuotaCache.data);
+      const quotaSigChanged = Boolean(nextQuotaSig && nextQuotaSig !== fallbackLastQuotaSig);
+      const needPlanRefresh = Boolean(
+        forceRefresh ||
+        quotaSigChanged ||
+        !(fallbackPlanCache.data && fallbackPlanCache.data.email) ||
+        now - (fallbackPlanCache.lastOkAt || 0) > 10000
+      );
+      if (needPlanRefresh || now - fallbackPlanCache.fetchedAt > 120000 || !fallbackPlanCache.data) {
         const usRes = await callLsFallback('GetUserStatus', { metadata: { ideName: 'antigravity', extensionName: 'antigravity', locale: 'en' } });
         const us = usRes && usRes.userStatus;
         if (us) {
@@ -689,9 +2023,19 @@
               email: us.email || '',
               userName: us.name || ''
             },
-            fetchedAt: now
+            fetchedAt: now,
+            lastOkAt: us.email ? now : (fallbackPlanCache.lastOkAt || 0)
           };
         }
+      }
+      if (
+        fallbackQuotaCache.data &&
+        fallbackPlanCache.data &&
+        fallbackPlanCache.data.email &&
+        now - (fallbackPlanCache.lastOkAt || 0) <= 15000
+      ) {
+        recordAccountQuotaSnapshot(fallbackPlanCache.data, fallbackQuotaCache.data);
+        fallbackLastQuotaSig = nextQuotaSig;
       }
 
       let conv = null;
@@ -706,22 +2050,48 @@
         const gmCached = fallbackMetaCache.get(convId);
         let gm = gmCached && (now - gmCached.ts < 3000) && gmCached.steps === parsed.steps ? gmCached.data : null;
         if (!gm) {
-          const gmRes = await callLsFallback('GetCascadeTrajectoryGeneratorMetadata', {
-            cascadeId: convId,
-            generatorMetadataOffset: 0,
-            includeMessages: false
-          });
+          const [gmRes, modelMap] = await Promise.all([
+            callLsFallback('GetCascadeTrajectoryGeneratorMetadata', {
+              cascadeId: convId,
+              generatorMetadataOffset: 0,
+              includeMessages: false
+            }),
+            getFallbackModelLabelMap(Boolean(forceRefresh))
+          ]);
           const list = gmRes && Array.isArray(gmRes.generatorMetadata) ? gmRes.generatorMetadata : [];
           let maxContextTokens = 0;
           let estimatedTokensUsed = 0;
+          let latestUsageInputTokens = 0;
+          let latestUsageContextTokens = 0;
+          let latestUsageCacheRead = 0;
+          let latestUsageCacheDenom = 0;
+          let recentCacheReadSum = 0;
+          let recentCacheDenomSum = 0;
+          let recentUsageCount = 0;
+          let latestModelKey = '';
+          let lastStepTokPerSec = 0;
+          let lastStepStreamMs = 0;
+          let lastStepOutTok = 0;
+          let lastStepTtftMs = 0;
+          let lastStepEffectiveTokPerSec = 0;
+          let sameModelOutSum = 0;
+          let sameModelStreamMsSum = 0;
+          let chatModelsSeen = 0;
           let modelLabel = '';
           let ttftMs = 0;
-          let tokPerSec = 0;
+          const speedSamples = [];
+          const fallbackSamples = [];
           let tokenBreakdown = null;
           for (let i = list.length - 1; i >= 0; i--) {
-            const cm = list[i] && list[i].chatModel;
+            const item = list[i];
+            const cm = item && item.chatModel;
             if (!cm) continue;
-            if (!modelLabel && cm.responseModel) modelLabel = cm.responseModel;
+            chatModelsSeen++;
+            const mEnum = (item.plannerConfig && item.plannerConfig.requestedModel && (item.plannerConfig.requestedModel.model || item.plannerConfig.requestedModel.alias)) || cm.model || '';
+            const rawLbl = cm.modelDisplayName || (item.plannerConfig && item.plannerConfig.modelName) || cm.responseModel || '';
+            if (!modelLabel) {
+              modelLabel = (mEnum && modelMap.get(String(mEnum))) || (rawLbl && modelMap.get(String(rawLbl).toLowerCase())) || rawLbl || mEnum || '';
+            }
             const cwm = cm.chatStartMetadata && cm.chatStartMetadata.contextWindowMetadata;
             if (cwm) {
               if (!maxContextTokens && Number(cwm.maxContextTokens) > 0) maxContextTokens = Number(cwm.maxContextTokens);
@@ -741,33 +2111,143 @@
               }
             }
             const sm = parseDurationMs(cm.streamingDuration);
-            const ot = Number(cm.usage && (cm.usage.responseOutputTokens || cm.usage.outputTokens)) || 0;
-            if (!tokPerSec && sm >= 80 && ot > 0) tokPerSec = Math.round((ot / (sm / 1000)) * 10) / 10;
-            if (!ttftMs) ttftMs = parseDurationMs(cm.timeToFirstToken);
-            if (maxContextTokens > 0 && tokPerSec > 0) break;
+            const curTtft = parseDurationMs(cm.timeToFirstToken);
+            if (!ttftMs && curTtft > 0) ttftMs = curTtft;
+            const usage = cm.usage || {};
+            const uIn = Number(usage.inputTokens) || 0;
+            const uCacheRead = Number(usage.cacheReadTokens) || 0;
+            const uCacheWrite = Number(usage.cacheWriteTokens) || 0;
+            const respOut = Number(usage.responseOutputTokens) || 0;
+            const thinkOut = Number(usage.thinkingOutputTokens) || 0;
+            const rawOut = Number(usage.outputTokens) || 0;
+            const totalOut = Math.max(rawOut, respOut + thinkOut);
+            const uPromptIn = uIn + uCacheRead + uCacheWrite;
+            const uCtxTot = uPromptIn + totalOut;
+            const itemModelKey = String(cm.model || mEnum || rawLbl || '');
+
+            if (uPromptIn > 0 && (cwm || uPromptIn >= 1000)) {
+              if (!latestUsageContextTokens) {
+                latestUsageInputTokens = uPromptIn;
+                latestUsageContextTokens = uCtxTot;
+                latestUsageCacheRead = uCacheRead;
+                latestUsageCacheDenom = uPromptIn;
+              }
+              if (recentUsageCount < 10) {
+                recentCacheReadSum += uCacheRead;
+                recentCacheDenomSum += uPromptIn;
+                recentUsageCount++;
+              }
+            }
+            if (!latestModelKey && itemModelKey && (uPromptIn > 0 || totalOut > 0)) {
+              latestModelKey = itemModelKey;
+            }
+            if (sm >= 250 && totalOut >= 15) {
+              const spd = Math.round((totalOut / (sm / 1000)) * 10) / 10;
+              if (spd > 0 && spd <= 1500) {
+                if (!lastStepTokPerSec) {
+                  lastStepTokPerSec = spd;
+                  lastStepStreamMs = sm;
+                  lastStepOutTok = totalOut;
+                  lastStepTtftMs = curTtft;
+                  lastStepEffectiveTokPerSec = (curTtft + sm) > 0
+                    ? Math.round((totalOut / ((curTtft + sm) / 1000)) * 10) / 10
+                    : spd;
+                }
+                if (sm >= 300 && totalOut >= 20) {
+                  if (!latestModelKey || !itemModelKey || itemModelKey === latestModelKey) {
+                    if (speedSamples.length < 3) {
+                      speedSamples.push(spd);
+                      sameModelOutSum += totalOut;
+                      sameModelStreamMsSum += sm;
+                    }
+                  } else if (fallbackSamples.length < 3) {
+                    fallbackSamples.push(spd);
+                  }
+                }
+              }
+            }
+            if (chatModelsSeen >= 12 && maxContextTokens > 0 && latestUsageContextTokens > 0 && speedSamples.length >= 3 && modelLabel) break;
           }
-          gm = { maxContextTokens, estimatedTokensUsed, modelLabel, ttftMs, tokPerSec, tokenBreakdown };
+          const calcSpeedMedian = (arr) => {
+            if (!arr || arr.length === 0) return 0;
+            const sorted = [...arr].sort((a, b) => a - b);
+            const mid = Math.floor(sorted.length / 2);
+            const raw = sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+            return Math.round(raw * 10) / 10;
+          };
+          const weightedSameModel = sameModelStreamMsSum > 0
+            ? Math.round((sameModelOutSum / (sameModelStreamMsSum / 1000)) * 10) / 10
+            : 0;
+          const medianFallback = calcSpeedMedian(speedSamples.length > 0 ? speedSamples : fallbackSamples);
+          const tokPerSec = (lastStepStreamMs >= 1000 && lastStepOutTok >= 80 && lastStepTokPerSec > 0)
+            ? lastStepTokPerSec
+            : (weightedSameModel || lastStepTokPerSec || medianFallback || 0);
+          const latestCacheHitPct = latestUsageCacheDenom > 0
+            ? Math.min(100, Math.round((latestUsageCacheRead / latestUsageCacheDenom) * 1000) / 10)
+            : null;
+          const recentCacheHitPct = recentCacheDenomSum > 0
+            ? Math.min(100, Math.round((recentCacheReadSum / recentCacheDenomSum) * 1000) / 10)
+            : null;
+          gm = {
+            maxContextTokens,
+            estimatedTokensUsed,
+            latestUsageContextTokens,
+            latestUsageInputTokens,
+            latestCacheHitPct,
+            recentCacheHitPct,
+            modelLabel,
+            ttftMs: lastStepTtftMs || ttftMs,
+            tokPerSec,
+            effectiveTokPerSec: lastStepEffectiveTokPerSec,
+            tokenBreakdown
+          };
           fallbackMetaCache.set(convId, { ts: now, steps: parsed.steps, data: gm });
         }
 
-        const ctxTok = Math.max(parsed.contextTokens, gm.estimatedTokensUsed || 0);
+        const isPostCompactNoPlanner = parsed.compactions > 0 && !parsed.afterCheckpointHasPlanner;
+        const ctxTok = isPostCompactNoPlanner
+          ? parsed.contextTokens
+          : ((gm.latestUsageContextTokens > 0 && (parsed.contextTokens === 0 || gm.latestUsageContextTokens > parsed.contextTokens))
+              ? gm.latestUsageContextTokens
+              : (parsed.contextTokens > 0 ? parsed.contextTokens : (gm.estimatedTokensUsed || 0)));
+        const ctxInTok = isPostCompactNoPlanner
+          ? parsed.contextInputTokens
+          : ((gm.latestUsageContextTokens > 0 && (parsed.contextTokens === 0 || gm.latestUsageContextTokens > parsed.contextTokens))
+              ? (gm.latestUsageInputTokens || parsed.contextInputTokens)
+              : parsed.contextInputTokens);
+        const activeHit = parsed.activeCacheHitPct !== null ? parsed.activeCacheHitPct : gm.recentCacheHitPct;
+        const latestHit = gm.latestCacheHitPct !== null && gm.latestCacheHitPct !== undefined ? gm.latestCacheHitPct : parsed.latestCacheHitPct;
+        const cumHit = parsed.cumulativeCacheHitPct;
+        const primaryHit = activeHit !== null && activeHit !== undefined ? activeHit : (latestHit !== null && latestHit !== undefined ? latestHit : cumHit);
         const ctxMax = gm.maxContextTokens || 0;
         const zeroConvPct = (parsed.steps === 0 && ctxTok === 0) ? 0 : null;
+        const waitHit = waitingProjects.find((w) => w.convId === convId) || null;
+        const trajMeta = traj && traj.trajectoryMetadata && typeof traj.trajectoryMetadata === 'object' ? traj.trajectoryMetadata : {};
+        const projId = typeof trajMeta.projectId === 'string' ? trajMeta.projectId.trim().toLowerCase() : '';
+        const wsUris = collectTrajectoryWorkspaceUris(traj);
+        const convTitle = (traj && ((traj.annotations && traj.annotations.title) || traj.summary)) || (parsed.steps > 0 ? `对话 ${convId.slice(0, 8)}` : '新对话');
+        const projectName = (waitHit && waitHit.projectName) || ((projId || wsUris.length > 0) ? resolveProjectName(projId, wsUris, convTitle) : '');
         conv = {
           id: convId,
-          title: (traj && traj.summary) || (parsed.steps > 0 ? `对话 ${convId.slice(0, 8)}` : '新对话'),
-          isThinking: parsed.isThinking,
-          waitState: '',
+          title: convTitle,
+          projectName,
+          isThinking: waitHit ? false : parsed.isThinking,
+          waitState: waitHit ? waitHit.kind : '',
+          waitToolName: '',
           modelLabel: gm.modelLabel || '',
           rounds: parsed.rounds,
           steps: parsed.steps,
           tokPerSec: gm.tokPerSec || parsed.tokPerSec || 0,
+          effectiveTokPerSec: gm.effectiveTokPerSec || 0,
           ttftMs: gm.ttftMs || 0,
           totalTokens: parsed.totalTokens,
           inputTokens: parsed.inputTokens,
           cacheReadTokens: parsed.cacheReadTokens,
           outputTokens: parsed.outputTokens,
-          cacheHitPct: parsed.cacheHitPct,
+          cacheHitPct: primaryHit,
+          activeCacheHitPct: activeHit,
+          latestCacheHitPct: latestHit,
+          cumulativeCacheHitPct: cumHit,
           contextTokens: ctxTok,
           contextMaxTokens: ctxMax,
           contextPct: ctxMax > 0 ? Math.min(100, Math.round((ctxTok / ctxMax) * 1000) / 10) : zeroConvPct,
@@ -777,7 +2257,9 @@
             id: parsed.compactions >= 10 ? 'polluted' : (parsed.compactions >= 6 ? 'heavy' : (parsed.compactions >= 3 ? 'warm' : 'fresh')),
             label: parsed.compactions >= 10 ? '已污染' : (parsed.compactions >= 6 ? '较重' : (parsed.compactions >= 3 ? '微热' : '新鲜'))
           },
-          tokenBreakdown: gm.tokenBreakdown || null
+          tokenBreakdown: gm.tokenBreakdown
+            ? scaleTokenBreakdown(gm.tokenBreakdown, ctxInTok || 0, ctxTok)
+            : null
         };
       }
 
@@ -786,8 +2268,10 @@
         ts: now,
         fallback: true,
         conv,
+        waitingProjects,
         quota: fallbackQuotaCache.data,
-        plan: fallbackPlanCache.data || { planName: '' }
+        plan: fallbackPlanCache.data || { planName: '' },
+        accountQuotas: listAccountQuotas()
       };
     }
 
@@ -799,8 +2283,10 @@
         prefs,
         frames: assets.frames,
         defaultFrames: assets.defaultFrames,
+        builtinSkins: assets.builtinSkins,
         sounds: assets.sounds,
         customAudio: assets.customAudio,
+        customSounds: assets.customSounds,
         sidecarInfo: findSidecarServerInfo()
       };
     });
@@ -808,8 +2294,21 @@
     handleTrusted('neko-hud:save-prefs', async (_event, patch) => {
       if (patch && typeof patch === 'object') {
         if (patch.customAudioPath !== undefined && patch.customAudioPath !== '') {
-          if (typeof patch.customAudioPath !== 'string' || !resolveSafeCustomAssetPath(patch.customAudioPath, AUDIO_EXTS)) {
+          if (typeof patch.customAudioPath !== 'string' || !resolveSafeCustomSoundPath(patch.customAudioPath)) {
             return { ok: false, error: 'Invalid customAudioPath' };
+          }
+        }
+        if (patch.customSounds !== undefined) {
+          if (!patch.customSounds || typeof patch.customSounds !== 'object') {
+            return { ok: false, error: 'Invalid customSounds' };
+          }
+          for (const k of CUSTOM_SOUND_SLOTS) {
+            const val = patch.customSounds[k];
+            if (val !== undefined && val !== '') {
+              if (typeof val !== 'string' || !resolveSafeCustomSoundPath(val)) {
+                return { ok: false, error: `Invalid customSounds path: ${k}` };
+              }
+            }
           }
         }
         if (patch.customFrames !== undefined) {
@@ -831,15 +2330,333 @@
       return res.prefs;
     });
 
-    handleTrusted('neko-hud:pick-audio', async (event) => {
+    handleTrusted('neko-hud:record-turn-quota', async (_event, entry) => {
+      try {
+        if (!entry || typeof entry !== 'object') return { ok: false };
+        const convId = String(entry.convId || '').trim().toLowerCase();
+        if (!convId) return { ok: false };
+        const targetLogPath = getActiveRuntimePaths().promptQuotaLogPath;
+        let list = [];
+        try {
+          if (fs.existsSync(targetLogPath)) {
+            const raw = JSON.parse(fs.readFileSync(targetLogPath, 'utf8'));
+            if (Array.isArray(raw)) list = raw;
+          }
+        } catch {}
+        const nowAt = Number(entry.at) || Date.now();
+        const segId = entry.segmentId ? String(entry.segmentId).trim() : '';
+        const dup = list.some((r) => {
+          if (!r || String(r.convId || '').toLowerCase() !== convId) return false;
+          if (segId && r.segmentId) return String(r.segmentId).trim() === segId;
+          if (segId || r.segmentId) return false;
+          return Math.abs((Number(r.at) || 0) - nowAt) < 15000;
+        });
+        if (!dup) {
+          const rec = {
+            convId,
+            delta5h: typeof entry.delta5h === 'number' ? entry.delta5h : null,
+            deltaWeek: typeof entry.deltaWeek === 'number' ? entry.deltaWeek : null,
+            deltaTokens: Number(entry.deltaTokens) || 0,
+            model: String(entry.model || ''),
+            at: nowAt
+          };
+          if (entry.promptIndex) rec.promptIndex = Number(entry.promptIndex) || 0;
+          if (segId) rec.segmentId = segId;
+          if (entry.phase) rec.phase = String(entry.phase);
+          if (typeof entry.deltaMainTokens === 'number') rec.deltaMainTokens = entry.deltaMainTokens;
+          if (typeof entry.deltaSubagentTokens === 'number') rec.deltaSubagentTokens = entry.deltaSubagentTokens;
+          if (typeof entry.hadActiveChildren === 'boolean') rec.hadActiveChildren = entry.hadActiveChildren;
+          if (typeof entry.concurrentActiveConvs === 'number') rec.concurrentActiveConvs = entry.concurrentActiveConvs;
+          if (entry.source) rec.source = String(entry.source);
+          list.push(rec);
+          if (list.length > 2000) list = list.slice(list.length - 2000);
+          fs.mkdirSync(path.dirname(targetLogPath), { recursive: true });
+          fs.writeFileSync(targetLogPath, JSON.stringify(list), 'utf8');
+        }
+        return { ok: true };
+      } catch (err) {
+        return { ok: false, error: err.message };
+      }
+    });
+
+    async function showOpenDialogSafe(event, options) {
+      const dialog = electron && electron.dialog;
+      if (!dialog || typeof dialog.showOpenDialog !== 'function') {
+        throw new Error('Dialog unavailable');
+      }
+      const BrowserWindow = electron && electron.BrowserWindow;
+      let win = null;
+      try {
+        if (BrowserWindow && typeof BrowserWindow.fromWebContents === 'function' && event && event.sender) {
+          win = BrowserWindow.fromWebContents(event.sender) || null;
+        }
+        if (!win && BrowserWindow && typeof BrowserWindow.getFocusedWindow === 'function') {
+          win = BrowserWindow.getFocusedWindow() || null;
+        }
+        if (win && typeof win.isDestroyed === 'function' && win.isDestroyed()) {
+          win = null;
+        }
+      } catch {
+        win = null;
+      }
+      return win ? dialog.showOpenDialog(win, options) : dialog.showOpenDialog(options);
+    }
+
+    let _cachedWcvMods = null;
+
+    function getAntigravityWcvModules() {
+      if (_cachedWcvMods) return _cachedWcvMods;
+      const utilsMod = tryRequireDistMod('utils');
+      const registryMod = tryRequireDistMod('wcvBrowserRegistry');
+      const zOrderMod = tryRequireDistMod('wcvZOrderController');
+      const result = { utils: utilsMod, wcvBrowserRegistry: registryMod, wcvZOrderController: zOrderMod };
+      if (utilsMod || registryMod || zOrderMod) {
+        _cachedWcvMods = result;
+      }
+      return result;
+    }
+
+    function resolveSenderHubWindow(event) {
+      const mods = getAntigravityWcvModules();
+      const utilsMod = mods && mods.utils;
+      const BrowserWindow = electron && electron.BrowserWindow;
+      const BaseWindow = electron && electron.BaseWindow;
+      let win = null;
+      try {
+        if (utilsMod && typeof utilsMod.resolveHubWindowFromWebContents === 'function' && event && event.sender) {
+          win = utilsMod.resolveHubWindowFromWebContents(event.sender) || null;
+        }
+        if (!win && BrowserWindow && typeof BrowserWindow.fromWebContents === 'function' && event && event.sender) {
+          win = BrowserWindow.fromWebContents(event.sender) || null;
+        }
+        if (!win && utilsMod && typeof utilsMod.getFocusedHubWindow === 'function') {
+          win = utilsMod.getFocusedHubWindow() || null;
+        }
+        if (!win && BaseWindow && typeof BaseWindow.getFocusedWindow === 'function') {
+          win = BaseWindow.getFocusedWindow() || null;
+        }
+        if (!win && BrowserWindow && typeof BrowserWindow.getFocusedWindow === 'function') {
+          win = BrowserWindow.getFocusedWindow() || null;
+        }
+        if (!win && BaseWindow && typeof BaseWindow.getAllWindows === 'function' && event && event.sender) {
+          const allWins = BaseWindow.getAllWindows() || [];
+          for (const w of allWins) {
+            if (!w || (typeof w.isDestroyed === 'function' && w.isDestroyed())) continue;
+            if (w.webContents === event.sender) {
+              win = w;
+              break;
+            }
+            const kids = w.contentView && Array.isArray(w.contentView.children) ? w.contentView.children : [];
+            if (kids.some((c) => c && c.webContents === event.sender)) {
+              win = w;
+              break;
+            }
+          }
+        }
+        if (win && typeof win.isDestroyed === 'function' && win.isDestroyed()) {
+          win = null;
+        }
+      } catch {
+        win = null;
+      }
+      return win;
+    }
+
+    function normalizeRectDip(raw) {
+      if (!raw || typeof raw !== 'object') return null;
+      const x = Number(raw.x);
+      const y = Number(raw.y);
+      const width = Number(raw.width);
+      const height = Number(raw.height);
+      if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(width) || !Number.isFinite(height)) return null;
+      if (width <= 0 || height <= 0) return null;
+      return { x, y, width, height };
+    }
+
+    handleTrusted('neko-hud:get-side-pane-bounds', async (event) => {
+      const empty = { active: false, left: 0, rightInset: 0, top: 0, bottom: 0, rects: [] };
+      const win = resolveSenderHubWindow(event);
+      if (!win) return empty;
+      const mods = getAntigravityWcvModules();
+      const utilsMod = mods && mods.utils;
+      const registry = mods && mods.wcvBrowserRegistry && mods.wcvBrowserRegistry.wcvBrowserRegistry;
+
+      let cw = 0;
+      let ch = 0;
+      try {
+        if (typeof win.getContentSize === 'function') {
+          const sz = win.getContentSize();
+          if (Array.isArray(sz) && sz.length >= 2) {
+            cw = Number(sz[0]) || 0;
+            ch = Number(sz[1]) || 0;
+          }
+        }
+        if ((!cw || !ch) && typeof win.getBounds === 'function') {
+          const wb = win.getBounds();
+          cw = Number(wb && wb.width) || cw;
+          ch = Number(wb && wb.height) || ch;
+        }
+      } catch {}
+      if (!cw || !ch) return empty;
+
+      let zoom = 1;
+      try {
+        const rawZoom = event && event.sender && typeof event.sender.getZoomFactor === 'function'
+          ? Number(event.sender.getZoomFactor())
+          : 1;
+        if (Number.isFinite(rawZoom) && rawZoom > 0) {
+          zoom = Math.max(0.25, Math.min(4, rawZoom));
+        }
+      } catch {
+        zoom = 1;
+      }
+
+      const cssVw = cw / zoom;
+      const cssVh = ch / zoom;
+      const dipRects = [];
+      const seenViews = new Set();
+
+      const pushGuestBounds = (rawBounds, viewRef) => {
+        if (viewRef) {
+          if (seenViews.has(viewRef)) return;
+          seenViews.add(viewRef);
+        }
+        const b = normalizeRectDip(rawBounds);
+        if (b) dipRects.push(b);
+      };
+
+      const clipView = (() => {
+        try {
+          return utilsMod && typeof utilsMod.getHubClipView === 'function' ? utilsMod.getHubClipView(win) : null;
+        } catch {
+          return null;
+        }
+      })();
+
+      if (registry) {
+        try {
+          if (clipView && typeof clipView.getVisible === 'function' && clipView.getVisible() === false) {
+            return { active: false, left: Math.round(cssVw), rightInset: 0, top: 0, bottom: 0, rects: [] };
+          }
+          if (typeof registry.getVisibleEntryForWindow === 'function') {
+            const active = registry.getVisibleEntryForWindow(win);
+            if (active && !active.htmlFullscreen && active.shownInVisibleClip !== false) {
+              pushGuestBounds(active.boundsDip, active.view || active);
+            }
+          } else if (typeof registry.getEntriesForWindow === 'function') {
+            const entries = registry.getEntriesForWindow(win) || [];
+            for (const entry of entries) {
+              if (!entry || !entry.visible || entry.htmlFullscreen || entry.shownInVisibleClip === false) continue;
+              const rawB = entry.boundsDip || entry.appliedBoundsDip;
+              pushGuestBounds(rawB, entry.view || entry);
+            }
+          }
+        } catch {}
+      } else if (utilsMod) {
+        try {
+          const hubView = typeof utilsMod.getHubView === 'function' ? utilsMod.getHubView(win) : null;
+          const curtainView = typeof utilsMod.getHubCurtainView === 'function' ? utilsMod.getHubCurtainView(win) : null;
+          const catcherView = typeof utilsMod.getHubCatcherView === 'function' ? utilsMod.getHubCatcherView(win) : null;
+          const excluded = new Set([hubView, curtainView, catcherView, clipView].filter(Boolean));
+
+          const kids = win.contentView && Array.isArray(win.contentView.children) ? win.contentView.children : [];
+          for (const child of kids) {
+            if (!child || excluded.has(child) || seenViews.has(child)) continue;
+            try {
+              if (typeof child.getVisible === 'function' && child.getVisible() === false) continue;
+              if (typeof child.getBounds === 'function') {
+                pushGuestBounds(child.getBounds(), child);
+              }
+            } catch {}
+          }
+        } catch {}
+      }
+
+      const minHeight = Math.max(180, cssVh * 0.35);
+      const rects = [];
+      for (const b of dipRects) {
+        const left = b.x / zoom;
+        const top = b.y / zoom;
+        const width = b.width / zoom;
+        const height = b.height / zoom;
+        const right = left + width;
+        if (width >= 160 && height >= minHeight && left >= 180 && right >= cssVw - 64 && width <= cssVw - 180) {
+          rects.push({
+            left: Math.round(left),
+            top: Math.round(top),
+            width: Math.round(width),
+            height: Math.round(height)
+          });
+        }
+      }
+
+      if (rects.length === 0) {
+        return { active: false, left: Math.round(cssVw), rightInset: 0, top: 0, bottom: 0, rects: [] };
+      }
+
+      const minLeft = Math.min(...rects.map((r) => r.left));
+      const minTop = Math.min(...rects.map((r) => r.top));
+      const maxBottom = Math.max(...rects.map((r) => r.top + r.height));
+      return {
+        active: true,
+        left: Math.round(minLeft),
+        rightInset: Math.max(0, Math.round(cssVw - minLeft)),
+        top: Math.round(minTop),
+        bottom: Math.round(maxBottom),
+        rects
+      };
+    });
+
+    const nekoOverlayWindows = new WeakMap();
+    const nekoOverlayCleanupSenders = new WeakSet();
+
+    handleTrusted('neko-hud:set-overlay-active', async (event, active) => {
+      const win = resolveSenderHubWindow(event);
+      if (!win) return { ok: false, changed: false, active: false };
+      const mods = getAntigravityWcvModules();
+      const controller = mods && mods.wcvZOrderController && mods.wcvZOrderController.wcvZOrderController;
+      if (!controller || typeof controller.setPortalOverlayOpen !== 'function') {
+        return { ok: false, changed: false, active: Boolean(active) };
+      }
+      const next = Boolean(active);
+      const prev = Boolean(nekoOverlayWindows.get(win));
+      if (prev === next) {
+        return { ok: true, changed: false, active: next };
+      }
+      nekoOverlayWindows.set(win, next);
+      try {
+        controller.setPortalOverlayOpen(win, next);
+      } catch {
+        return { ok: false, changed: false, active: prev };
+      }
+      if (next && event && event.sender && typeof event.sender.once === 'function' && !nekoOverlayCleanupSenders.has(event.sender)) {
+        nekoOverlayCleanupSenders.add(event.sender);
+        event.sender.once('destroyed', () => {
+          try {
+            if (nekoOverlayWindows.get(win)) {
+              nekoOverlayWindows.set(win, false);
+              if (!(typeof win.isDestroyed === 'function' && win.isDestroyed())) {
+                controller.setPortalOverlayOpen(win, false);
+              }
+            }
+          } catch {}
+        });
+      }
+      return { ok: true, changed: true, active: next };
+    });
+
+    handleTrusted('neko-hud:pick-audio', async (event, slot) => {
       let tmpDest = '';
       try {
-        const dialog = electron && electron.dialog;
-        const BrowserWindow = electron && electron.BrowserWindow;
-        if (!dialog) return { ok: false, error: 'Dialog unavailable' };
-        const win = (BrowserWindow && event && event.sender) ? BrowserWindow.fromWebContents(event.sender) : null;
-        const res = await dialog.showOpenDialog(win || undefined, {
-          title: '选择 Gemini 猫娘戳一戳音效文件',
+        const key = CUSTOM_SOUND_SLOTS.includes(slot) ? slot : 'release';
+        const labelMap = {
+          press: '点下音效',
+          release: '松开音效',
+          complete: '完成提示音',
+          review: '审核提醒音'
+        };
+        const res = await showOpenDialogSafe(event, {
+          title: `选择自定义${labelMap[key] || '音效'}文件`,
           filters: [
             { name: '音频文件', extensions: ['wav', 'mp3', 'ogg', 'm4a', 'aac', 'flac', 'webm'] }
           ],
@@ -848,46 +2665,68 @@
         if (!res || res.canceled || !Array.isArray(res.filePaths) || res.filePaths.length === 0) {
           return { ok: false, canceled: true };
         }
-        const filePath = res.filePaths[0];
-        const ext = path.extname(filePath).toLowerCase();
+        const srcPath = res.filePaths[0];
+        const ext = path.extname(srcPath).toLowerCase();
         const mime = AUDIO_MIME_MAP[ext];
         if (!mime) return { ok: false, error: '不支持的音频格式' };
-        const srcSt = fs.statSync(filePath);
-        if (!srcSt.isFile() || srcSt.size <= 0 || srcSt.size > 8 * 1024 * 1024) {
+        const st = fs.statSync(srcPath);
+        if (!st.isFile() || st.size <= 0 || st.size > 8 * 1024 * 1024) {
           return { ok: false, error: '音频文件为空或超过 8MB 限制' };
         }
-        fs.mkdirSync(CUSTOM_ASSETS_DIR, { recursive: true });
-        const destPath = path.join(CUSTOM_ASSETS_DIR, `custom_audio${ext}`);
-        tmpDest = path.join(CUSTOM_ASSETS_DIR, `.custom_audio.${process.pid}.${Date.now()}.tmp${ext}`);
-        fs.copyFileSync(filePath, tmpDest);
+        fs.mkdirSync(CUSTOM_SOUNDS_DIR, { recursive: true });
+        const destPath = path.join(CUSTOM_SOUNDS_DIR, `${key}${ext}`);
+        tmpDest = path.join(CUSTOM_SOUNDS_DIR, `.${key}.${process.pid}.${Date.now()}.tmp${ext}`);
+        fs.copyFileSync(srcPath, tmpDest);
         const b64 = readBase64Asset(tmpDest, 8 * 1024 * 1024);
         if (!b64) {
           try { fs.rmSync(tmpDest, { force: true }); } catch {}
           tmpDest = '';
-          return { ok: false, error: '音频文件为空或超过 8MB 限制' };
+          return { ok: false, error: '读取自定义音频失败' };
         }
         fs.renameSync(tmpDest, destPath);
         tmpDest = '';
         for (const existingExt of Object.keys(AUDIO_MIME_MAP)) {
           if (existingExt === ext) continue;
-          const oldSafe = resolveSafeCustomAssetPath(path.join(CUSTOM_ASSETS_DIR, `custom_audio${existingExt}`), AUDIO_EXTS);
+          const oldSafe = resolveSafeCustomAssetPath(path.join(CUSTOM_SOUNDS_DIR, `${key}${existingExt}`), AUDIO_EXTS, CUSTOM_SOUNDS_DIR);
           if (oldSafe) {
             try { fs.rmSync(oldSafe, { force: true }); } catch {}
           }
         }
-        const safeDest = resolveSafeCustomAssetPath(destPath, AUDIO_EXTS);
+        const safeDest = resolveSafeCustomAssetPath(destPath, AUDIO_EXTS, CUSTOM_SOUNDS_DIR);
         if (!safeDest) return { ok: false, error: '自定义音频路径校验失败' };
-        const saveRes = savePrefs({ customAudioPath: safeDest, soundSet: 'custom', soundEnabled: true });
+
+        const current = loadPrefs();
+        const nextCustomSounds = { ...(current.customSounds || {}), [key]: safeDest };
+        const nextCustomSoundNames = { ...(current.customSoundNames || {}), [key]: path.basename(srcPath) };
+        const patch = {
+          customSounds: nextCustomSounds,
+          customSoundNames: nextCustomSoundNames,
+          soundEnabled: true
+        };
+        if (key === 'press' || key === 'release') {
+          patch.soundSet = 'custom';
+        }
+        if (key === 'release') {
+          patch.customAudioPath = safeDest;
+        }
+        if (key === 'complete') {
+          patch.completionSound = true;
+        }
+        if (key === 'review') {
+          patch.reviewAlertEnabled = true;
+          patch.reviewAlertSound = true;
+        }
+        const saveRes = savePrefs(patch);
         if (!saveRes.ok) return { ok: false, error: saveRes.error };
+        const prefs = saveRes.prefs;
+        const assets = loadBootAssets(prefs);
         return {
           ok: true,
-          prefs: saveRes.prefs,
-          customAudio: {
-            path: safeDest,
-            name: path.basename(filePath),
-            mime,
-            b64
-          }
+          slot: key,
+          prefs,
+          customSound: assets.customSounds[key],
+          customSounds: assets.customSounds,
+          customAudio: assets.customAudio
         };
       } catch (err) {
         if (tmpDest) {
@@ -897,16 +2736,56 @@
       }
     });
 
+    handleTrusted('neko-hud:reset-audio', async (_event, slot) => {
+      try {
+        const rawSaved = readJsonSafe(PREFS_PATH);
+        const rawSounds = (rawSaved && rawSaved.customSounds && typeof rawSaved.customSounds === 'object')
+          ? rawSaved.customSounds
+          : {};
+        const current = loadPrefs();
+        const nextCustomSounds = { ...(current.customSounds || {}) };
+        const nextCustomSoundNames = { ...(current.customSoundNames || {}) };
+        const targets = (slot && CUSTOM_SOUND_SLOTS.includes(slot)) ? [slot] : CUSTOM_SOUND_SLOTS;
+        for (const k of targets) {
+          const candidate = typeof rawSounds[k] === 'string' && rawSounds[k].trim()
+            ? rawSounds[k].trim()
+            : nextCustomSounds[k];
+          const safePath = candidate ? resolveSafeCustomSoundPath(candidate) : null;
+          if (safePath) {
+            try { fs.rmSync(safePath, { force: true }); } catch {}
+          }
+          nextCustomSounds[k] = '';
+          nextCustomSoundNames[k] = '';
+        }
+        const patch = {
+          customSounds: nextCustomSounds,
+          customSoundNames: nextCustomSoundNames
+        };
+        if (targets.includes('release')) {
+          patch.customAudioPath = '';
+        }
+        const saveRes = savePrefs(patch);
+        if (!saveRes.ok) return { ok: false, error: saveRes.error };
+        const prefs = saveRes.prefs;
+        const assets = loadBootAssets(prefs);
+        return {
+          ok: true,
+          slot: slot || '',
+          prefs,
+          customSounds: assets.customSounds,
+          customAudio: assets.customAudio
+        };
+      } catch (err) {
+        return { ok: false, error: err.message || '恢复默认音效失败' };
+      }
+    });
+
     handleTrusted('neko-hud:pick-frame', async (event, frameKey) => {
       let tmpDest = '';
       try {
         const key = FRAME_KEYS.includes(frameKey) ? frameKey : 'idle';
-        const dialog = electron && electron.dialog;
-        const BrowserWindow = electron && electron.BrowserWindow;
-        if (!dialog) return { ok: false, error: 'Dialog unavailable' };
-        const win = (BrowserWindow && event && event.sender) ? BrowserWindow.fromWebContents(event.sender) : null;
-        const labelMap = { idle: '主形象', eat: '思考(吃大米)差分', xd: '戳一下(><)差分', grin: '彩蛋(呲牙笑)差分' };
-        const res = await dialog.showOpenDialog(win || undefined, {
+        const labelMap = { idle: '主形象', eat: '思考(吃大米)差分', xd: '戳一下(><)差分', grin: '彩蛋(呲牙笑)差分', wait: '确认/审查差分' };
+        const res = await showOpenDialogSafe(event, {
           title: `选择自定义${labelMap[key] || '形象'}图片 (支持 PNG/WebP/JPG/GIF)`,
           filters: [
             { name: '图片文件', extensions: ['png', 'webp', 'jpg', 'jpeg', 'gif'] }
@@ -982,7 +2861,7 @@
         if (!saveRes.ok) return { ok: false, error: saveRes.error };
         const prefs = saveRes.prefs;
         const assets = loadBootAssets(prefs);
-        return { ok: true, prefs, frames: assets.frames };
+        return { ok: true, prefs, frames: assets.frames, defaultFrames: assets.defaultFrames, builtinSkins: assets.builtinSkins };
       } catch (err) {
         return { ok: false, error: err.message || '恢复默认形象失败' };
       }
@@ -1017,16 +2896,82 @@
             timeoutMs: 2200
           });
         }
-        const [res, qRes] = await Promise.all([summaryPromise, quotaPromise]);
+        const liveWaitingPromise = fetchLiveWaitingProjects(Boolean(forceRefresh));
+        const [res, qRes, liveWait] = await Promise.all([summaryPromise, quotaPromise, liveWaitingPromise]);
         if (res.ok && res.data) {
           if (qRes && qRes.ok && qRes.data && qRes.data.quota) {
             res.data.quota = qRes.data.quota;
           }
+          if (qRes && qRes.ok && qRes.data && Array.isArray(qRes.data.accountQuotas)) {
+            res.data.accountQuotas = qRes.data.accountQuotas;
+          } else if (!Array.isArray(res.data.accountQuotas)) {
+            res.data.accountQuotas = listAccountQuotas();
+          }
           if (!normalizedConvId) res.data.conv = null;
+
+          // Merge live Language Server waitingProjects (authoritative across all projects) with Sidecar list
+          const sidecarWait = Array.isArray(res.data.waitingProjects) ? res.data.waitingProjects : [];
+          const liveList = liveWait && Array.isArray(liveWait.waitingProjects) ? liveWait.waitingProjects : [];
+          const baseList = liveWait && liveWait.summaries ? liveList : sidecarWait;
+          const mergedMap = new Map();
+          for (const item of baseList) {
+            if (item && item.convId) mergedMap.set(item.convId, item);
+          }
+          if (liveWait && liveWait.summaries) {
+            for (const item of sidecarWait) {
+              if (item && item.convId && !mergedMap.has(item.convId) && !liveWait.summaries[item.convId]) {
+                mergedMap.set(item.convId, item);
+              }
+            }
+          }
+          res.data.waitingProjects = Array.from(mergedMap.values());
+
+          if (res.data.conv && normalizedConvId) {
+            const matchedWait = mergedMap.get(normalizedConvId);
+            if (matchedWait && !res.data.conv.waitState) {
+              res.data.conv.waitState = matchedWait.kind || 'review';
+            }
+            if (!res.data.conv.projectName) {
+              const traj = liveWait && liveWait.summaries ? liveWait.summaries[normalizedConvId] : null;
+              const tm = traj && traj.trajectoryMetadata && typeof traj.trajectoryMetadata === 'object' ? traj.trajectoryMetadata : {};
+              const projId = typeof tm.projectId === 'string' ? tm.projectId : '';
+              const wsUris = collectTrajectoryWorkspaceUris(traj);
+              res.data.conv.projectName = (matchedWait && matchedWait.projectName) ||
+                ((projId || wsUris.length > 0) ? resolveProjectName(projId, wsUris, res.data.conv.title) : '');
+            }
+          }
           return res.data;
         }
       }
       return getFallbackSummary(normalizedConvId, Boolean(forceRefresh));
+    });
+
+    handleTrusted('neko-hud:forget-account', async (_event, email) => {
+      const targetEmail = String(email || '').trim().toLowerCase();
+      let accountQuotas = forgetAccountQuotaLocal(targetEmail);
+      try {
+        const info = findSidecarServerInfo();
+        if (info && info.port && targetEmail) {
+          const payload = JSON.stringify({ email: targetEmail });
+          const res = await httpJsonRequest({
+            host: info.host || '127.0.0.1',
+            port: info.port,
+            path: '/api/account-quotas/forget',
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Content-Length': Buffer.byteLength(payload),
+              ...(info.token ? { 'X-Sidecar-Token': info.token } : {})
+            },
+            body: payload,
+            timeoutMs: 1500
+          });
+          if (res.ok && res.data && Array.isArray(res.data.accountQuotas)) {
+            accountQuotas = res.data.accountQuotas;
+          }
+        }
+      } catch {}
+      return { ok: true, accountQuotas };
     });
 
     handleTrusted('neko-hud:get-breakdown', async (_event, convId) => {
@@ -1115,76 +3060,74 @@
       return [];
     });
 
+    handleTrusted('neko-hud:get-daily-tokens', async (_event, days = 14, forceRefresh = false) => {
+      const nDays = Math.max(1, Math.min(366, parseInt(String(days || '14'), 10) || 14));
+      const info = findSidecarServerInfo();
+      if (info && info.port) {
+        const qs = new URLSearchParams({ days: String(nDays) });
+        if (forceRefresh) qs.set('refresh', '1');
+        const res = await httpJsonRequest({
+          host: info.host || '127.0.0.1',
+          port: info.port,
+          path: `/api/daily-tokens?${qs.toString()}`,
+          headers: info.token ? { 'X-Sidecar-Token': info.token } : {},
+          timeoutMs: 3000
+        });
+        if (res.ok && res.data && res.data.ok) return res.data;
+      }
+      return getFallbackDailyTokens(nDays, Boolean(forceRefresh));
+    });
+
     let lastRestartAttemptAt = 0;
-    // 轻量 3s 防连点；真正并发/重入防线由 restart-antigravity.ps1 的 Global\Antigravity-Restart 互斥锁兜底
     const RESTART_COOLDOWN_MS = 3000;
-    const RESTART_PS_SCRIPT = 'D:\\RJ\\ai\\总工作区\\工作区\\工具系统\\通用工具\\17_Agent脚本\\Gemini\\restart-antigravity.ps1';
 
     handleTrusted('neko:restart-app', async () => {
-      if (process.platform !== 'win32') {
-        return { ok: false, error: '当前仅支持 Windows 客户端重启' };
-      }
       const now = Date.now();
       const elapsed = now - lastRestartAttemptAt;
       if (lastRestartAttemptAt > 0 && elapsed < RESTART_COOLDOWN_MS) {
         const remainSec = Math.ceil((RESTART_COOLDOWN_MS - elapsed) / 1000);
         return { ok: false, error: `操作过于频繁，请 ${remainSec}s 后再试` };
       }
-      if (!fs.existsSync(RESTART_PS_SCRIPT)) {
-        return { ok: false, error: '未找到重启脚本 restart-antigravity.ps1' };
+
+      const customScript = process.platform === 'win32'
+        ? String((process.env && process.env.NEKO_RESTART_SCRIPT) || '').trim()
+        : '';
+      if (customScript) {
+        if (!fs.existsSync(customScript)) {
+          return { ok: false, error: '未找到环境变量 NEKO_RESTART_SCRIPT 指定的重启脚本' };
+        }
+        lastRestartAttemptAt = now;
+        try {
+          const child = spawn(
+            'powershell.exe',
+            ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', customScript],
+            { detached: true, stdio: 'ignore', windowsHide: true }
+          );
+          child.unref();
+          return { ok: true };
+        } catch (err) {
+          lastRestartAttemptAt = 0;
+          return { ok: false, error: `拉起重启脚本失败: ${err && err.message ? err.message : String(err)}` };
+        }
+      }
+
+      const electronApp = electron && electron.app;
+      if (!electronApp || typeof electronApp.relaunch !== 'function' || typeof electronApp.exit !== 'function') {
+        return { ok: false, error: '当前运行环境不支持应用内一键重启，请手动重启 Antigravity' };
       }
 
       lastRestartAttemptAt = now;
-      const tempDir = process.env.TEMP || process.env.TMP || os.tmpdir();
-      const logPath = path.join(tempDir, 'antigravity-restart.log');
-      let hadLog = false;
-      let prevMtimeMs = 0;
       try {
-        if (fs.existsSync(logPath)) {
-          hadLog = true;
-          prevMtimeMs = fs.statSync(logPath).mtimeMs || 0;
-        }
-      } catch {}
-
-      try {
-        const child = spawn(
-          'cmd.exe',
-          [
-            '/c',
-            'start',
-            '',
-            '/min',
-            'powershell.exe',
-            '-NoProfile',
-            '-ExecutionPolicy',
-            'Bypass',
-            '-File',
-            RESTART_PS_SCRIPT,
-            '-DelaySeconds',
-            '1'
-          ],
-          { detached: true, stdio: 'ignore', windowsHide: true }
-        );
-        child.unref();
+        electronApp.relaunch();
+        const timer = setTimeout(() => {
+          try { electronApp.exit(0); } catch {}
+        }, 120);
+        if (timer && typeof timer.unref === 'function') timer.unref();
+        return { ok: true };
       } catch (err) {
         lastRestartAttemptAt = 0;
-        return { ok: false, error: `拉起重启进程失败: ${err && err.message ? err.message : String(err)}` };
+        return { ok: false, error: `触发应用重启失败: ${err && err.message ? err.message : String(err)}` };
       }
-
-      const deadline = Date.now() + 4500;
-      while (Date.now() < deadline) {
-        await new Promise((r) => setTimeout(r, 200));
-        try {
-          if (fs.existsSync(logPath)) {
-            const curMtimeMs = fs.statSync(logPath).mtimeMs || 0;
-            if (!hadLog || curMtimeMs > prevMtimeMs) {
-              return { ok: true };
-            }
-          }
-        } catch {}
-      }
-
-      return { ok: false, error: '未检测到重启日志更新（PowerShell 可能未成功启动）' };
     });
   } catch (err) {
     try { console.error('[Gemini-Neko-HUD] main bridge error:', err); } catch {}

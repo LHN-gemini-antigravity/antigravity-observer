@@ -1,8 +1,8 @@
 {
   "name": "gemini-neko-cockpit",
   "displayName": "Gemini 猫娘观察台 · Antigravity Observer",
-  "version": "1.2.0",
-  "description": "Google Antigravity 2.0 应用内紧贴右下角 Gemini 猫娘挂件与上下文观察窗：平时静默显示主形象，思考时切换吃大米差分，左键三段式椭圆思考气泡展示额度/上下文/台词与 10 秒每轮消耗播报，右键弹出详情卡片与独立挂件设置（支持自定义形象、对话与气泡大小），兼容输入框下方统计栏与 Sidecar 观察面板。",
+  "version": "1.6.0",
+  "description": "Google Antigravity（适配 2.35.2+）应用内紧贴右下角 Gemini 猫娘挂件与上下文观察窗：采用 Antigravity 原生极简暗/亮双主题风格（单色线性图标、分组开关设置与精简遥测卡）；支持 64 KiB 流式 Transcript 解析、额度用量统计看板（历史折线与日/周消耗明细）、历史记录逐轮模型标识、子代理生命周期延迟结算与跨重置窗口精确额度归因、Windows WSL 远程模式、左右侧边栏与右侧抽屉智能避让停靠、客户端更新后 ASAR 补丁自检与一键修复（兼容 ag-plugin-hub），以及多账号额度记忆、分场景自定义音效与全量自动化测试。",
   "logo": "assets/logo.png",
   "suggestedPrompts": [
     "打开反重力观察窗，看看当前上下文占用和缓存命中率",
